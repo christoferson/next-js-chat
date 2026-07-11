@@ -20,7 +20,7 @@ pinned library versions below. Update `Saved` date and `Status` when fetched/ref
 | 2 | Nova Sonic official samples repo (TS/JS bidirectional example) | | | | aws/docs/nova-sonic/ | TODO |
 | 3 | Bedrock Runtime SDK v3 — ConverseStreamCommand | | | | aws/docs/bedrock-runtime/ | TODO |
 | 4 | Bedrock Runtime SDK v3 — InvokeModelWithBidirectionalStreamCommand | | | | aws/docs/bedrock-runtime/ | TODO |
-| 5 | Bedrock model IDs / inference profiles — verify Sonnet 4.5 + Sonnet 5 access | | | | aws/docs/bedrock-runtime/ | TODO |
+| 5 | Bedrock model IDs / cross-region inference profiles (`global.` prefix semantics) | | | | aws/docs/bedrock-runtime/ | TODO |
 | 6 | ALB — WebSockets, idle timeout, stickiness, header-based listener rules | | | | aws/docs/alb/ | TODO |
 | 7 | CloudFront — WebSocket support + cache/origin-request policies | | | | aws/docs/cloudfront/ | TODO |
 | 8 | CloudFront — origin security: managed prefix list + custom origin header | | | | aws/docs/cloudfront/ | TODO |
@@ -29,5 +29,4 @@ pinned library versions below. Update `Saved` date and `Status` when fetched/ref
 | 11 | Next.js — custom server + production Docker build (pinned version) | | | | aws/docs/nextjs/ | TODO |
 | 12 | ECS Fargate — task def, service, ALB integration | | | | aws/docs/ecs-fargate/ | TODO |
 | 13 | CDK — L2 constructs used (ECS, ALB, CloudFront, Cognito, Pipeline) | | | | aws/docs/cdk/ | TODO |
-| 14 | CodePipeline — CodeCommit availability check + CodeBuild + ECS deploy | | | | aws/docs/codepipeline/ | TODO |
-```
+| 14 | CodePipeline — CodeCommit source + CodeBuild + ECS deploy | | | | aws/docs/codepipeline/ | TODO |

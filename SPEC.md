@@ -16,7 +16,7 @@ Priorities (in order): (1) low-latency, always-listening voice; (2) streaming te
 - Streaming token-by-token text chat via Bedrock Converse Stream.
 - User picks mode (voice OR text) at session start (no mid-session switching for v1).
 - English and Japanese support, with BOTH a manual EN/JA toggle AND auto-detect option.
-- Cognito-based authentication (OAuth) via NextAuth; admin-created users only.
+- Cognito-based authentication (OAuth) via NextAuth/Auth.js v5; admin-created users only.
 - Configurable system prompt / persona (exposed via config, general-purpose default).
 - Selectable text model (Claude Sonnet 4.5 and Sonnet 5).
 - Simple speaking indicator / waveform for voice.
@@ -38,7 +38,8 @@ Priorities (in order): (1) low-latency, always-listening voice; (2) streaming te
 - **Admin-created users only** — self-signup DISABLED on the Cognito User Pool.
 - Roles: model with a `role` claim (`user` default). Design for future `admin` via
   Cognito groups mapped into JWT claims. v1 only enforces authenticated `user` access.
-- All app routes and the WebSocket endpoint require an authenticated session.
+- All app routes and the WebSocket endpoint require an authenticated session
+  (exception: `GET /api/health` for ALB health checks).
 
 ## 4. Architecture
 
@@ -50,7 +51,7 @@ Browser (Next.js React client)
   ▼
 CloudFront (HTTPS/WSS termination, *.cloudfront.net domain, no caching on dynamic/WS)
   ▼
-ALB (HTTP/WS to origin; raised idle timeout for long-lived WS)
+ALB (internet-facing, HTTP listener; locked to CloudFront via prefix list + secret header)
   ▼
 ECS Fargate task: Next.js custom Node server
   ├── Next.js SSR + route handlers (text chat -> Bedrock ConverseStream)
@@ -75,6 +76,10 @@ Amazon Bedrock (us-east-1)
 - **Always-listening**: use Nova 2 Sonic **built-in turn-taking / VAD**; no push-to-talk.
 - **Barge-in**: support interruption — when user speech is detected during assistant
   playback, stop local playback and honor the model's turn/interrupt events.
+- **Session renewal**: Bedrock bidirectional streams have a **max session duration**
+  (verify current Nova 2 Sonic limit in docs; original Sonic was ~8 min). The server
+  bridge MUST transparently re-establish the Bedrock stream before/on expiry so an
+  always-listening conversation continues without user-visible interruption.
 - **Language**: support BOTH modes via UI toggle:
   - Manual: user selects `en` or `ja`; pass as Nova Sonic config.
   - Auto: allow model auto-detection where supported.
@@ -116,18 +121,22 @@ BEDROCK_TEXT_MODELS_ALLOWED=global.anthropic.claude-sonnet-5,global.anthropic.cl
 # Persona / system prompt
 DEFAULT_SYSTEM_PROMPT="You are a helpful general-purpose assistant."
 
-# Auth (Cognito via NextAuth)
-COGNITO_CLIENT_ID=...
-COGNITO_CLIENT_SECRET=...
-COGNITO_ISSUER=https://cognito-idp.us-east-1.amazonaws.com/<userPoolId>
-NEXTAUTH_URL=https://<cloudfront-domain>
-NEXTAUTH_SECRET=...
+# Auth (Auth.js v5 naming — verify exact names against saved Auth.js v5 docs)
+AUTH_SECRET=...
+AUTH_URL=https://<cloudfront-domain>
+AUTH_TRUST_HOST=true            # REQUIRED behind CloudFront/ALB proxy
+AUTH_COGNITO_ID=...
+AUTH_COGNITO_SECRET=...
+AUTH_COGNITO_ISSUER=https://cognito-idp.us-east-1.amazonaws.com/<userPoolId>
 
 # Voice audio
 VOICE_INPUT_SAMPLE_RATE=16000
 VOICE_OUTPUT_SAMPLE_RATE=24000
 DEFAULT_VOICE_LANGUAGE=en          # user-selectable: en | ja
 VOICE_LANGUAGE_MODE=manual         # manual | auto (user can toggle in UI)
+
+# Origin protection (CloudFront -> ALB)
+ORIGIN_VERIFY_HEADER_VALUE=...     # secret injected by CloudFront, checked at ALB
 ```
 Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS task.
 
@@ -148,30 +157,41 @@ Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS ta
 
 ## 8. Backend Endpoints
 - `GET /` — SSR app shell (auth-gated).
+- `GET /api/health` — **unauthenticated** health check for ALB target group (200 JSON).
 - `POST /api/chat` — text; streams Bedrock ConverseStream tokens (SSE/ReadableStream).
 - `GET /api/models` — returns allowed text models for the selector.
-- `WS /ws/voice` — voice bridge; requires valid session token (passed as subprotocol or
-  query param, validated server-side). Events:
+- `WS /ws/voice` — voice bridge. Auth: the same-origin WS upgrade request carries the
+  Auth.js session cookie — validate it server-side during upgrade; reject with 403 if
+  invalid. Events:
   - Client→Server: `sessionStart`, `audioInput`, `sessionEnd`, `interrupt`.
   - Server→Client: `ready`, `audioOutput`, `transcript` (partial/final), `turnStart`,
     `turnEnd`, `error`.
 
 ## 9. Infrastructure (AWS CDK)
-- **VPC** with public + private subnets, NAT.
+- **VPC** with public + private subnets, NAT. ECS tasks in private subnets.
 - **ECS Fargate** service (start 1–2 tasks; internal scale is small).
-- **ALB** (internal-facing to CloudFront origin):
-  - HTTP/WS listener for CloudFront origin.
+- **ALB** (internet-facing — required for classic CloudFront origin — but locked down):
+  - HTTP :80 listener (no custom domain/cert yet, so CloudFront→ALB is HTTP-only;
+    viewer→CloudFront remains HTTPS. Acceptable for v1; revisit with custom domain).
+  - **Security group restricted to the CloudFront managed prefix list**
+    (`com.amazonaws.global.cloudfront.origin-facing`).
+  - **Custom header verification**: CloudFront injects `X-Origin-Verify: <secret>`;
+    ALB listener rule forwards only if header matches, else 403.
+  - Target group health check → `/api/health`.
   - **Idle timeout raised** (e.g. 300s+) for long-lived WS; app sends WS ping/pong keepalive.
   - Sticky sessions enabled (defensive; WS stays on one task once connected).
+  - (Alternative: CloudFront **VPC origins** with an internal ALB — optional; only if
+    CDK support is verified during implementation.)
 - **CloudFront distribution**:
-  - Origin = ALB.
-  - Provides free HTTPS via default `*.cloudfront.net` domain (no custom domain needed).
+  - Origin = ALB (HTTP origin protocol policy).
+  - Free HTTPS via default `*.cloudfront.net` domain (no custom domain needed).
   - WebSocket pass-through enabled.
-  - Caching DISABLED for dynamic paths (`/`, `/api/*`, `/ws/*`); forward all headers/cookies
-    for auth + streaming.
+  - Caching DISABLED for dynamic paths (`/`, `/api/*`, `/ws/*`); forward all
+    headers/cookies (AllViewer-style origin request policy) for auth + streaming.
 - **ECR** repository.
 - **Cognito** User Pool + App Client (OAuth, hosted UI), user pool domain.
   - **Self-signup disabled** (admin-created users only).
+  - Callback/logout URLs reference the CloudFront distribution domain.
 - **IAM task role** with least-privilege Bedrock `InvokeModel` /
   `InvokeModelWithBidirectionalStream` for the configured model IDs.
 - **Secrets Manager / SSM** for secrets.
@@ -179,7 +199,7 @@ Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS ta
 - **VPC endpoint** for Bedrock runtime (optional, keeps traffic private).
 
 ### CI/CD
-- CodeCommit repo → CodePipeline:
+- CodeCommit repo (exists in target account) → CodePipeline:
   1. Source (CodeCommit)
   2. Build (CodeBuild: `docker build`, push to ECR, run tests/lint)
   3. Deploy (ECS rolling update)
@@ -194,11 +214,14 @@ Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS ta
 1. Authenticated user (admin-provisioned) can log in via Cognito.
 2. Voice mode: user speaks (always-listening), assistant responds in near real-time with
    audio + live transcript; barge-in works; EN and JA supported (manual + auto toggle).
-3. Text mode: streaming responses; user can switch between Sonnet 4.5 and Sonnet 5.
-4. No audio or conversation is persisted.
-5. Deployed to ECS via CDK; reachable over HTTPS/WSS through CloudFront → ALB; CI/CD
-   pipeline builds and deploys on push to CodeCommit.
-6. System prompt configurable via env.
+3. Voice conversations continue seamlessly past the Bedrock stream session limit
+   (transparent renewal; no user-visible drop).
+4. Text mode: streaming responses; user can switch between Sonnet 4.5 and Sonnet 5.
+5. No audio or conversation is persisted.
+6. Deployed to ECS via CDK; reachable over HTTPS/WSS through CloudFront → ALB; direct
+   ALB access without the origin-verify header is rejected; CI/CD pipeline builds and
+   deploys on push.
+7. System prompt configurable via env.
 
 ## 12. Future / Planned (design accordingly, don't build now)
 - RAG via Bedrock Knowledge Bases (and/or migration to Bedrock AgentCore for text).
@@ -214,6 +237,7 @@ Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS ta
 /lib                 # bedrock clients, audio utils, auth
 /components/ui       # shadcn/ui
 /audio-worklet       # PCM capture/resample worklet
+/aws/docs            # cached official docs (see CLAUDE.md) + _manifest.md
 /infra               # AWS CDK app (VPC, ECS, ALB, CloudFront, Cognito, CI/CD)
 Dockerfile
 buildspec.yml

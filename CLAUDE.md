@@ -20,16 +20,19 @@ library. APIs drift between versions and cause deploy/runtime failures. Instead:
 ### 1.1 Folder structure
 ```
 aws/docs/
-  nova-sonic/          # Nova 2 Sonic bidirectional API, event schema, samples
+  nova-sonic/          # Nova 2 Sonic bidirectional API, event schema, limits, samples
   bedrock-runtime/     # ConverseStream, InvokeModelWithBidirectionalStream, model ids
   ecs-fargate/         # task def, service, ALB integration
   alb/                 # listener rules, WebSocket, idle timeout, stickiness
-  cloudfront/          # WebSocket support, cache policy for dynamic/WS origins
+  cloudfront/          # WebSocket support, cache policy, origin security (prefix list)
   cognito/             # user pool, app client, hosted UI, disable self-signup
+  auth/                # Auth.js v5 (Cognito provider, AUTH_* envs, trustHost)
+  nextjs/              # custom server pattern, Docker/standalone build for pinned version
   cdk/                 # relevant L2 construct references + versions used
-  codepipeline/        # CodeCommit -> CodeBuild -> ECS deploy
+  codepipeline/        # CodeCommit source, CodeBuild, ECS deploy
   _manifest.md         # index: url, saved date, version/date-stamp for each doc
 ```
+(Non-AWS library docs are also cached here — the folder name is historical.)
 
 ### 1.2 Required source docs (fetch at minimum)
 - **Nova 2 Sonic**: Amazon Nova User Guide (Sonic section) + the official
@@ -38,19 +41,27 @@ aws/docs/
   - audio format requirements (input 16kHz PCM, output 24kHz PCM — verify)
   - turn-taking / VAD / barge-in configuration parameters
   - language / multilingual configuration params (manual + auto)
+  - **session/connection duration limits & renewal behavior** (needed for
+    always-listening mode — spec requires transparent session renewal)
   - model id `amazon.nova-2-sonic-v1:0`
 - **Bedrock Runtime (AWS SDK for JS v3)**: `ConverseStreamCommand` and
   `InvokeModelWithBidirectionalStreamCommand` — exact request/response/event shapes and
   the installed `@aws-sdk/client-bedrock-runtime` version.
-- **Bedrock model access**: confirm the exact, currently-valid model IDs and that they
-  require inference profiles or `global.` prefixes as configured in spec.
-- **ALB**: WebSocket support, idle timeout config, stickiness.
-- **CloudFront**: WebSocket pass-through + cache policy to disable caching and forward
-  cookies/headers for dynamic and WS paths.
+- **Bedrock model IDs / inference profiles**: model access is already enabled in the
+  target account (us-east-1) — use the IDs exactly as configured in spec/env. Cache the
+  model-ID + cross-region inference profile reference (`global.` prefix semantics).
+- **ALB**: WebSocket support, idle timeout config, stickiness, header-based listener rules.
+- **CloudFront**: WebSocket pass-through, cache/origin-request policies for dynamic
+  paths, **origin security** (managed prefix list + custom origin header pattern).
 - **Cognito**: user pool creation, app client with OIDC, hosted UI domain, and how to
   **disable self-signup** (admin-create-only).
-- **NextAuth (Auth.js v5)**: current Cognito provider setup (v5 API differs from v4).
+- **Auth.js v5 (NextAuth)**: current Cognito provider setup, `AUTH_*` env var naming,
+  and `trustHost`/proxy configuration (v5 API differs significantly from v4).
+- **Next.js**: custom server (`server.js`) pattern + production Docker build guidance
+  for the pinned Next version (standalone output interplay with custom servers).
 - **AWS CDK**: construct APIs for the exact CDK version in `package.json`.
+- **CodePipeline**: CodeCommit source action, CodeBuild project, ECS deploy action.
+  (A CodeCommit repo already exists in the target account.)
 
 ### 1.3 Manifest
 Maintain `aws/docs/_manifest.md` with one row per saved doc:
@@ -71,12 +82,15 @@ Maintain `aws/docs/_manifest.md` with one row per saved doc:
 2. Fetch Bedrock + Nova Sonic docs → implement **text chat** (`/api/chat`, ConverseStream,
    SSE streaming) end-to-end. Verify streaming works.
 3. Implement **voice bridge** (`/ws/voice`) against saved Nova Sonic docs: session start,
-   audio in/out relay, transcripts, turn events, barge-in. Verify locally.
+   audio in/out relay, transcripts, turn events, barge-in, **session renewal**. Verify
+   locally.
 4. Client audio: AudioWorklet capture (16kHz PCM) + playback (24kHz PCM) + waveform/
    speaking indicator + EN/JA + auto toggle.
-5. Auth: NextAuth v5 + Cognito; gate routes and WS upgrade.
+5. Auth: Auth.js v5 + Cognito; gate routes and WS upgrade (session cookie validation);
+   keep `/api/health` unauthenticated.
 6. Dockerfile (multi-stage, runs `node server.js`).
-7. CDK infra: VPC, ECS Fargate, ALB, CloudFront, Cognito, IAM, Secrets, CI/CD.
+7. CDK infra: VPC, ECS Fargate, ALB (locked to CloudFront prefix list + origin-verify
+   header), CloudFront, Cognito, IAM, Secrets, CI/CD.
 8. Wire CI/CD (CodeCommit → CodePipeline → CodeBuild → ECR → ECS).
 
 ## 4. Coding Conventions
@@ -91,10 +105,14 @@ Maintain `aws/docs/_manifest.md` with one row per saved doc:
 ## 5. Error-Prevention Checklist (run before declaring a stage done)
 - [ ] Did I fetch and save the relevant official doc(s) to `aws/docs/`?
 - [ ] Do my API calls match the saved doc's exact request/response/event schema?
-- [ ] Are model IDs exactly as specified and access-enabled in us-east-1?
+- [ ] Are model IDs exactly as configured in spec/env?
 - [ ] Are SDK/library versions pinned and matched to the saved docs?
 - [ ] Does WebSocket path work through ALB + CloudFront (not just locally)?
 - [ ] Is the ALB idle timeout raised and keepalive implemented?
+- [ ] Does voice session renewal survive the Bedrock stream duration limit?
+- [ ] Is `/api/health` unauthenticated and wired as the ALB target group health check?
+- [ ] Does auth work behind the proxy (Auth.js v5 `AUTH_TRUST_HOST` / naming verified)?
+- [ ] Is direct-to-ALB access rejected (origin-verify header + prefix list)?
 - [ ] Are IAM permissions least-privilege but sufficient for both Bedrock calls?
 
 ## 6. When Unsure
