@@ -34,3 +34,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# compiled custom server
+/dist-server
+
+# CDK
+infra/node_modules
+infra/cdk.out
+infra/cdk.context.json

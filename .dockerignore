@@ -1,0 +1,12 @@
+node_modules
+.next
+dist-server
+.git
+aws/docs
+infra
+scripts
+*.md
+.env
+.env*.local
+npm-debug.log*
+coverage
