@@ -4,8 +4,9 @@ An internal web app for talking to an AI assistant, either by **real-time voice*
 **streaming text chat**, built on Amazon Bedrock.
 
 - **Voice** — always-listening, speech-to-speech conversation with
-  **Amazon Nova 2 Sonic** (`amazon.nova-2-sonic-v1:0`). Supports barge-in (talk over the
-  assistant), English / Japanese / auto language, live transcripts, a speaking
+  **Amazon Nova 2.5 Sonic** (`amazon.nova-2-5-sonic`). Supports barge-in (talk over the
+  assistant), automatic language detection (English, Japanese and more), a choice of
+  voices (default Tiffany), live transcripts, a speaking
   indicator, and transparent session renewal past the Bedrock stream duration limit.
 - **Text** — token-by-token streaming chat over the Bedrock **Converse** API, with a model
   picker. Because Converse has one request shape for every model, switching models is a
@@ -35,7 +36,7 @@ No audio or conversation content is stored.
 | Path | Purpose |
 |---|---|
 | `server.js` | Custom server: Next.js handler + `/ws/voice` upgrade (session-cookie auth, 30s ping keepalive) |
-| `server/voice-bridge.ts` | Browser ⇄ Nova 2 Sonic relay: audio in/out, transcripts, barge-in, session renewal (compiled to `dist-server/`) |
+| `server/voice-bridge.ts` | Browser ⇄ Nova 2.5 Sonic relay: audio in/out, transcripts, barge-in, session renewal (compiled to `dist-server/`) |
 | `app/page.tsx` | Landing page — choose Voice or Text |
 | `app/voice/` | Voice UI, AudioWorklet capture (16 kHz PCM) and playback (24 kHz PCM) |
 | `app/text/` | Text chat UI with model selector |
@@ -79,7 +80,7 @@ Other scripts: `npm run build`, `npm start` (production mode), `npm run typechec
 | Variable | Default | Notes |
 |---|---|---|
 | `AWS_REGION` | `us-east-1` | |
-| `BEDROCK_VOICE_MODEL_ID` | `amazon.nova-2-sonic-v1:0` | |
+| `BEDROCK_VOICE_MODEL_ID` | `amazon.nova-2-5-sonic` | In-region only (no inference profile); `amazon.nova-2-sonic-v1:0` also works |
 | `BEDROCK_TEXT_MODEL_DEFAULT` | first model in `lib/config.ts` | |
 | `BEDROCK_TEXT_MODELS_ALLOWED` | list in `lib/config.ts` | Comma-separated; requests for other models are rejected |
 | `DEFAULT_SYSTEM_PROMPT` | general-purpose assistant | Used by voice and text |

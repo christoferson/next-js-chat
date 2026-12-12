@@ -10,7 +10,7 @@ const MODES = [
     href: "/voice",
     title: "Voice conversation",
     description:
-      "Talk naturally in real time with Amazon Nova 2 Sonic. Interrupt any time; transcripts appear as you speak.",
+      "Talk naturally in real time with Amazon Nova 2.5 Sonic. Interrupt any time; transcripts appear as you speak.",
     tags: ["Real-time", "Barge-in", "Live transcript"],
     Icon: MicIcon,
   },
@@ -38,7 +38,7 @@ export default function Home() {
             Talk or type with your AI assistant
           </h1>
           <p className="max-w-[680px] text-[17.5px]">
-            Real-time voice conversations with Amazon Nova 2 Sonic, or streaming text chat
+            Real-time voice conversations with Amazon Nova 2.5 Sonic, or streaming text chat
             across Bedrock frontier models. Nothing you say or type is stored.
           </p>
         </div>

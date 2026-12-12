@@ -1,21 +1,22 @@
-# spec.md — AI Voice & Text Chatbot (Nova 2 Sonic + Bedrock)
+# spec.md — AI Voice & Text Chatbot (Nova 2.5 Sonic + Bedrock)
 
 ## 1. Overview
 An internal, single-tenant AI assistant web app providing **bidirectional real-time voice**
 conversation (primary) and **streaming text chat** (fallback). Built with Next.js (SSR)
 on a custom Node server, deployed to AWS ECS Fargate behind an ALB, fronted by CloudFront.
-Voice uses **Amazon Nova 2 Sonic** (`amazon.nova-2-sonic-v1:0`) speech-to-speech; text uses
+Voice uses **Amazon Nova 2.5 Sonic** (`amazon.nova-2-5-sonic`) speech-to-speech; text uses
 selectable Bedrock frontier models. Region: **us-east-1**.
 
 Priorities (in order): (1) low-latency, always-listening voice; (2) streaming text chat.
 
 ## 2. Goals & Non-Goals
 ### Goals
-- Real-time, always-listening bidirectional voice chat via Nova 2 Sonic.
+- Real-time, always-listening bidirectional voice chat via Nova 2.5 Sonic.
 - Barge-in / interruption support (user can talk over the assistant).
 - Streaming token-by-token text chat via Bedrock Converse Stream.
 - User picks mode (voice OR text) at session start (no mid-session switching for v1).
-- English and Japanese support, with BOTH a manual EN/JA toggle AND auto-detect option.
+- Multilingual voice (incl. English and Japanese) via the model's automatic language
+  detection; user-selectable voice (default Tiffany).
 - Cognito-based authentication (OAuth) via NextAuth/Auth.js v5; admin-created users only.
 - Configurable system prompt / persona (exposed via config, general-purpose default).
 - Selectable text model (recent frontier models via global inference profiles; Converse API so models change without code changes).
@@ -55,11 +56,11 @@ ALB (internet-facing, HTTP listener; locked to CloudFront via prefix list + secr
   ▼
 ECS Fargate task: Next.js custom Node server
   ├── Next.js SSR + route handlers (text chat -> Bedrock ConverseStream)
-  └── ws WebSocket server (voice bridge -> Bedrock Nova 2 Sonic
+  └── ws WebSocket server (voice bridge -> Bedrock Nova 2.5 Sonic
         InvokeModelWithBidirectionalStream)
   ▼
 Amazon Bedrock (us-east-1)
-  ├── amazon.nova-2-sonic-v1:0                          (speech-to-speech)
+  ├── amazon.nova-2-5-sonic                             (speech-to-speech)
   └── global.* inference profiles (Claude 5.x, Nova 2 Lite, GPT-6.3, Grok, Kimi)
       — text, selectable; list in lib/config.ts
 ```
@@ -73,17 +74,19 @@ Amazon Bedrock (us-east-1)
   events and relays Nova Sonic output events (audio + transcripts) back over the WebSocket.
 - **Playback**: Client receives **24 kHz PCM** output chunks, queues and plays via Web
   Audio API with a small jitter buffer.
-- **Always-listening**: use Nova 2 Sonic **built-in turn-taking / VAD**; no push-to-talk.
+- **Always-listening**: use Nova 2.5 Sonic **built-in turn-taking / VAD**; no push-to-talk.
 - **Barge-in**: support interruption — when user speech is detected during assistant
   playback, stop local playback and honor the model's turn/interrupt events.
 - **Session renewal**: Bedrock bidirectional streams have a **max session duration**
-  (verify current Nova 2 Sonic limit in docs; original Sonic was ~8 min). The server
+  (verify current Nova 2.5 Sonic limit in docs; original Sonic was ~8 min). The server
   bridge MUST transparently re-establish the Bedrock stream before/on expiry so an
   always-listening conversation continues without user-visible interruption.
-- **Language**: support BOTH modes via UI toggle:
-  - Manual: user selects `en` or `ja`; pass as Nova Sonic config.
-  - Auto: allow model auto-detection where supported.
-  (Confirm exact Nova 2 Sonic config params during implementation; expose both paths.)
+- **Language**: Nova 2.5 Sonic has no language parameter — it detects the spoken
+  language from the audio and is steered by the system prompt ("reply in the language
+  the user is speaking"). No language selector in the UI. Polyglot voices (tiffany,
+  matthew) speak every language, including Japanese.
+- **Voice**: user picks a `voiceId` from a dropdown (default `tiffany`); the server
+  validates it against the known voice list (`server/voices.ts`).
 - **Audio is never persisted** — streamed and discarded.
 
 ### 4.3 Text data path
@@ -114,7 +117,7 @@ CloudFront and ALB both support WebSocket pass-through.
 ```
 # Bedrock
 AWS_REGION=us-east-1
-BEDROCK_VOICE_MODEL_ID=amazon.nova-2-sonic-v1:0
+BEDROCK_VOICE_MODEL_ID=amazon.nova-2-5-sonic
 BEDROCK_TEXT_MODEL_DEFAULT=global.anthropic.claude-sonnet-5-5
 BEDROCK_TEXT_MODELS_ALLOWED=global.anthropic.claude-sonnet-5-5,global.anthropic.claude-opus-5-5,global.anthropic.claude-fable-5-2,global.anthropic.claude-haiku-5-5,global.amazon.nova-2-lite-v1:0,global.openai.gpt-6.3-astra,global.xai.grok-4.7,global.moonshotai.kimi-k3.1
 
@@ -132,8 +135,6 @@ AUTH_COGNITO_ISSUER=https://cognito-idp.us-east-1.amazonaws.com/<userPoolId>
 # Voice audio
 VOICE_INPUT_SAMPLE_RATE=16000
 VOICE_OUTPUT_SAMPLE_RATE=24000
-DEFAULT_VOICE_LANGUAGE=en          # user-selectable: en | ja
-VOICE_LANGUAGE_MODE=manual         # manual | auto (user can toggle in UI)
 
 # Origin protection (CloudFront -> ALB)
 ORIGIN_VERIFY_HEADER_VALUE=...     # secret injected by CloudFront, checked at ALB
@@ -146,7 +147,7 @@ Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS ta
   - mic permission prompt, connect/disconnect controls.
   - **speaking indicator or simple waveform**.
   - live transcript (user + assistant).
-  - language control: EN/JA toggle + auto-detect toggle.
+  - voice dropdown (multilingual + single-language voices; default Tiffany).
   - barge-in works naturally (interrupt assistant by speaking).
   - stop button.
 - **Text screen**:

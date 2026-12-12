@@ -1,4 +1,4 @@
-// Voice bridge: browser WebSocket <-> Bedrock Nova 2 Sonic bidirectional stream.
+// Voice bridge: browser WebSocket <-> Bedrock Nova 2.5 Sonic bidirectional stream.
 // Event schemas per aws/docs/nova-sonic/{input-events,output-events}.md;
 // SDK usage per aws/docs/bedrock-runtime/invoke-model-bidirectional.md.
 import {
@@ -9,12 +9,13 @@ import {
 import { NodeHttp2Handler } from "@smithy/node-http-handler";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
+import { DEFAULT_VOICE_ID, findVoice, type VoiceOption } from "./voices.js";
 
 // ---------------------------------------------------------------------------
 // Config
 
 const AWS_REGION = process.env.AWS_REGION || "us-east-1";
-const VOICE_MODEL_ID = process.env.BEDROCK_VOICE_MODEL_ID || "amazon.nova-2-sonic-v1:0";
+const VOICE_MODEL_ID = process.env.BEDROCK_VOICE_MODEL_ID || "amazon.nova-2-5-sonic";
 const INPUT_SAMPLE_RATE = Number(process.env.VOICE_INPUT_SAMPLE_RATE || 16000);
 const OUTPUT_SAMPLE_RATE = Number(process.env.VOICE_OUTPUT_SAMPLE_RATE || 24000);
 const SYSTEM_PROMPT =
@@ -33,18 +34,27 @@ const RENEWAL_AGE_MS = Number(
 const HISTORY_MAX_MESSAGE_BYTES = 48_000;
 const HISTORY_MAX_TOTAL_BYTES = 180_000;
 
-// Nova 2 Sonic supported languages (aws/docs/nova-sonic/overview-and-limits.md).
-// Japanese is NOT supported as of May-2026 refresh; UI shows it as unavailable.
-const SUPPORTED_LANGUAGES = new Set(["en"]);
+// Nova Sonic has no language parameter: it detects the spoken language from the audio
+// and is steered by the system prompt (aws/docs/nova-sonic/nova-2-5-sonic.md). The
+// polyglot voices (tiffany, matthew) also speak languages without a dedicated voice,
+// e.g. Japanese (verified manually 2026-12-13).
+// Gender hint per the sample CLI's default prompt: languages with grammatical gender
+// agreement (French, Hindi, Spanish...) need it to match the voice.
+function languageInstruction(voice: VoiceOption): string {
+  const gender = voice.gender === "feminine" ? "female" : "male";
+  return (
+    ` You are speaking out loud with a ${gender} voice.` +
+    " Always reply in the language the user is speaking, and do not mix in English" +
+    " unless the user speaks English."
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Client -> server message types (spec §8)
 
 interface SessionStartMsg {
   type: "sessionStart";
-  language?: string; // "en" | "ja"
-  languageMode?: "manual" | "auto";
-  voiceId?: string;
+  voiceId?: string; // one of server/voices.ts; defaults to tiffany
 }
 interface AudioInputMsg {
   type: "audioInput";
@@ -282,8 +292,7 @@ export class VoiceSession {
   private segment: StreamSegment | null = null;
   private history: HistoryEntry[] = [];
   private historyBytes = 0;
-  private voiceId = "tiffany";
-  private languageInstruction = "";
+  private voice: VoiceOption = findVoice(DEFAULT_VOICE_ID)!;
   private ended = false;
   private renewTimer: NodeJS.Timeout | null = null;
   private renewing = false;
@@ -338,31 +347,22 @@ export class VoiceSession {
       this.sendError("already_started", "Session already started");
       return;
     }
-    const language = msg.language ?? "en";
-    const mode = msg.languageMode ?? "manual";
-    if (mode === "manual" && !SUPPORTED_LANGUAGES.has(language)) {
-      this.sendError(
-        "language_unsupported",
-        `Language "${language}" is not supported by ${VOICE_MODEL_ID}`
-      );
+    const voice = findVoice(msg.voiceId ?? DEFAULT_VOICE_ID);
+    if (!voice) {
+      this.sendError("voice_unsupported", `Unknown voiceId "${msg.voiceId}"`);
       return;
     }
-    // tiffany/matthew are the polyglot voices; keep tiffany unless caller overrides.
-    this.voiceId = msg.voiceId ?? "tiffany";
-    this.languageInstruction =
-      mode === "manual" && language === "en"
-        ? " Always respond in English."
-        : ""; // auto: let the model detect and match the speaker's language
+    this.voice = voice;
     await this.openSegment();
     this.send({ type: "ready" });
   }
 
   private systemPromptText(): string {
-    return SYSTEM_PROMPT + this.languageInstruction;
+    return SYSTEM_PROMPT + languageInstruction(this.voice);
   }
 
   private async openSegment(): Promise<void> {
-    const segment = new StreamSegment(this.systemPromptText(), this.voiceId, this.history);
+    const segment = new StreamSegment(this.systemPromptText(), this.voice.id, this.history);
     this.segment = segment;
     this.textBlocks.clear();
     this.scheduleRenewal(segment);

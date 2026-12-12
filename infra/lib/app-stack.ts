@@ -16,7 +16,7 @@ import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import * as cr from "aws-cdk-lib/custom-resources";
 import type { Construct } from "constructs";
 
-const VOICE_MODEL_ID = "amazon.nova-2-sonic-v1:0";
+const VOICE_MODEL_ID = "amazon.nova-2-5-sonic";
 // Global cross-region inference profiles only; keep in sync with lib/config.ts.
 const TEXT_MODELS_ALLOWED = [
   "global.anthropic.claude-sonnet-5-5",

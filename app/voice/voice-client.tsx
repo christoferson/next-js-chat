@@ -1,20 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MicIcon, SparkIcon, StopIcon } from "../components/icons";
+import { ChevronDownIcon, MicIcon, SparkIcon, StopIcon } from "../components/icons";
+import { DEFAULT_VOICE_ID, VOICES } from "@/server/voices";
 import { useVoiceSession } from "./use-voice-session";
 
-// Nova 2 Sonic supports EN but not JA (aws/docs/nova-sonic/overview-and-limits.md);
-// JA stays visible but disabled until AWS adds it.
-const JA_AVAILABLE = false;
-
-type LanguageChoice = "auto" | "en" | "ja";
-
-const LANGUAGES: { value: LanguageChoice; label: string; available: boolean }[] = [
-  { value: "auto", label: "Auto", available: true },
-  { value: "en", label: "English", available: true },
-  { value: "ja", label: "日本語", available: JA_AVAILABLE },
-];
+// No language selector: Nova Sonic detects the spoken language itself and the bridge's
+// system prompt tells it to reply in kind (aws/docs/nova-sonic/nova-2-5-sonic.md).
+const POLYGLOT_VOICES = VOICES.filter((v) => v.polyglot);
+const LOCALE_VOICES = VOICES.filter((v) => !v.polyglot);
 
 function Orb({ level, mode }: { level: number; mode: "idle" | "listening" | "speaking" }) {
   // Bars + core scale follow mic RMS (or a steady level while the assistant talks).
@@ -57,7 +51,7 @@ function Orb({ level, mode }: { level: number; mode: "idle" | "listening" | "spe
 
 export default function VoiceClient() {
   const { state, start, stop } = useVoiceSession();
-  const [choice, setChoice] = useState<LanguageChoice>("en");
+  const [voiceId, setVoiceId] = useState(DEFAULT_VOICE_ID);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -84,30 +78,33 @@ export default function VoiceClient() {
       {/* Stage */}
       <section className="glow-hero border-b border-line">
         <div className="mx-auto flex max-w-3xl flex-col items-center px-6 pt-6 pb-8">
-          <div
-            role="radiogroup"
-            aria-label="Language"
-            className="flex items-center gap-0.5 rounded-full border border-line bg-card p-0.5 text-sm"
-          >
-            {LANGUAGES.map(({ value, label, available }) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={choice === value}
-                disabled={running || !available}
-                title={available ? undefined : "Japanese is not yet supported by Nova 2 Sonic"}
-                onClick={() => setChoice(value)}
-                className={`rounded-full px-3.5 py-1 transition-colors disabled:cursor-not-allowed ${
-                  choice === value
-                    ? "bg-accent-soft font-medium text-accent"
-                    : "text-muted enabled:hover:text-ink"
-                } ${available ? "" : "opacity-45"}`}
+          <label className="flex items-center gap-2 text-sm text-muted">
+            Voice
+            <span className="relative">
+              <select
+                className="appearance-none rounded-full border border-line bg-card py-1 pr-8 pl-3.5 font-medium text-ink hover:border-line-strong disabled:opacity-60"
+                value={voiceId}
+                onChange={(e) => setVoiceId(e.target.value)}
+                disabled={running}
               >
-                {label}
-              </button>
-            ))}
-          </div>
+                <optgroup label="Multilingual">
+                  {POLYGLOT_VOICES.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} · {v.gender} · all languages
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Single language">
+                  {LOCALE_VOICES.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} · {v.gender} · {v.locale}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+              <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[13px] text-muted" />
+            </span>
+          </label>
 
           <Orb level={state.assistantSpeaking ? 0.12 : state.micLevel} mode={orbMode} />
 
@@ -120,12 +117,7 @@ export default function VoiceClient() {
             <button
               type="button"
               className="flex items-center gap-2 rounded-full bg-accent-solid px-6 py-2.5 font-semibold text-white shadow-card transition hover:brightness-110"
-              onClick={() =>
-                start({
-                  language: choice === "auto" ? "en" : choice,
-                  languageMode: choice === "auto" ? "auto" : "manual",
-                })
-              }
+              onClick={() => start({ voiceId })}
             >
               <MicIcon className="text-[17px]" />
               Start conversation
@@ -141,11 +133,10 @@ export default function VoiceClient() {
             </button>
           )}
 
-          {!JA_AVAILABLE && (
-            <p className="mt-4 text-xs text-muted">
-              Japanese voice isn&apos;t supported by Nova 2 Sonic yet. English is available now.
-            </p>
-          )}
+          <p className="mt-4 text-xs text-muted">
+            Speak in any language — the assistant replies in the language you use.
+            Multilingual voices work best outside English.
+          </p>
         </div>
       </section>
 

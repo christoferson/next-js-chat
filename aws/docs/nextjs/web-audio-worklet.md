@@ -55,3 +55,23 @@ const node = new AudioWorkletNode(ctx, "registered-name", {
   buffer. Buffer target ~80 ms jitter margin.
 - Waveform/speaking indicator: capture worklet also posts an RMS level per frame;
   playback worklet reports buffered-sample count for the "assistant speaking" state.
+
+## Autoplay policy (fetched 2026-12-13)
+Source: https://developer.chrome.com/blog/autoplay/ (Web Audio section) and
+https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Autoplay
+
+- Chrome: "If an `AudioContext` is created before the document receives a user gesture,
+  it will be created in the "suspended" state" — "you will need to call `resume()` after
+  the user gesture". It is also resumed if `start()` is called on an attached node after
+  a gesture — **AudioWorkletNode has no start()**, so our playback context never
+  auto-resumes.
+- Patterns: create the context inside the click handler, or call `context.resume()` from
+  the click handler. Check `context.state` (`running` / `suspended`) or listen for
+  `statechange`.
+- Firefox: `media.autoplay.block-webaudio` (default true) — audio contexts play only
+  after sticky activation.
+- Implication for use-voice-session.ts: create/resume both contexts synchronously in
+  the click handler BEFORE awaiting getUserMedia — the permission prompt can outlast
+  Chrome's transient activation, leaving contexts created after the await suspended
+  (silent playback, no capture). Headless tests that pass
+  `--autoplay-policy=no-user-gesture-required` mask this bug.

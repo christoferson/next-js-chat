@@ -43,7 +43,8 @@ aws/docs/
   - language / multilingual configuration params (manual + auto)
   - **session/connection duration limits & renewal behavior** (needed for
     always-listening mode — spec requires transparent session renewal)
-  - model id `amazon.nova-2-sonic-v1:0`
+  - model id `amazon.nova-2-5-sonic` (Nova 2.5 Sonic; in-region only, no inference
+    profile — see aws/docs/nova-sonic/nova-2-5-sonic.md)
 - **Bedrock Runtime (AWS SDK for JS v3)**: `ConverseStreamCommand` and
   `InvokeModelWithBidirectionalStreamCommand` — exact request/response/event shapes and
   the installed `@aws-sdk/client-bedrock-runtime` version.

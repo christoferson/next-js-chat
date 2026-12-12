@@ -26,7 +26,7 @@ export const textModelsAllowed: string[] = process.env.BEDROCK_TEXT_MODELS_ALLOW
   : TEXT_MODELS.map((m) => m.id);
 
 export const voiceModelId =
-  process.env.BEDROCK_VOICE_MODEL_ID || "amazon.nova-2-sonic-v1:0";
+  process.env.BEDROCK_VOICE_MODEL_ID || "amazon.nova-2-5-sonic";
 
 export const defaultSystemPrompt =
   process.env.DEFAULT_SYSTEM_PROMPT ||

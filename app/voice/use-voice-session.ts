@@ -22,8 +22,7 @@ export interface VoiceSessionState {
 }
 
 export interface VoiceOptions {
-  language: "en" | "ja";
-  languageMode: "manual" | "auto";
+  voiceId: string; // server/voices.ts; language is auto-detected by the model
 }
 
 function base64ToFloat32(b64: string): Float32Array {
@@ -95,19 +94,30 @@ export function useVoiceSession() {
       });
 
       try {
+        // Autoplay policy (aws/docs/nextjs/web-audio-worklet.md): contexts must be
+        // created and resumed synchronously inside the click, BEFORE any await. After
+        // the getUserMedia permission prompt the user activation may have expired, and
+        // a context created then stays "suspended" — silent playback, no capture.
+        // Capture at native rate; the worklet downsamples to 16 kHz.
+        const captureCtx = new AudioContext({ latencyHint: "interactive" });
+        captureCtxRef.current = captureCtx;
+        // Playback context pinned to 24 kHz to match Nova output — no resampling.
+        const playbackCtx = new AudioContext({ sampleRate: 24000 });
+        playbackCtxRef.current = playbackCtx;
+        const resumed = Promise.all([captureCtx.resume(), playbackCtx.resume()]);
+
         const micStream = await navigator.mediaDevices.getUserMedia({
           audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
         });
         micStreamRef.current = micStream;
 
-        // Capture at native rate; the worklet downsamples to 16 kHz.
-        const captureCtx = new AudioContext({ latencyHint: "interactive" });
-        captureCtxRef.current = captureCtx;
-        await captureCtx.audioWorklet.addModule("/audio-worklet/capture-processor.js");
+        // resume() stays pending if the browser refuses, so don't wait on it forever.
+        await Promise.race([resumed, new Promise((r) => setTimeout(r, 1000))]);
+        if (captureCtx.state !== "running" || playbackCtx.state !== "running") {
+          throw new Error("Browser blocked audio playback. Click Start again to allow it.");
+        }
 
-        // Playback context pinned to 24 kHz to match Nova output — no resampling.
-        const playbackCtx = new AudioContext({ sampleRate: 24000 });
-        playbackCtxRef.current = playbackCtx;
+        await captureCtx.audioWorklet.addModule("/audio-worklet/capture-processor.js");
         await playbackCtx.audioWorklet.addModule("/audio-worklet/playback-processor.js");
 
         const playbackNode = new AudioWorkletNode(playbackCtx, "playback-processor", {
@@ -129,11 +139,7 @@ export function useVoiceSession() {
 
         ws.onopen = () => {
           ws.send(
-            JSON.stringify({
-              type: "sessionStart",
-              language: opts.language,
-              languageMode: opts.languageMode,
-            })
+            JSON.stringify({ type: "sessionStart", voiceId: opts.voiceId })
           );
         };
 

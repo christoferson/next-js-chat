@@ -23,7 +23,7 @@ let source = q1;
 let off = 0;
 
 ws.on("open", () => {
-  ws.send(JSON.stringify({ type: "sessionStart", language: "en", languageMode: "manual" }));
+  ws.send(JSON.stringify({ type: "sessionStart" }));
 });
 
 ws.on("message", (data) => {
