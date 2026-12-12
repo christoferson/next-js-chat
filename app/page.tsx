@@ -1,46 +1,85 @@
 import Link from "next/link";
-import { auth, signOut } from "@/auth";
+import AppHeader from "./components/app-header";
+import { ArrowRightIcon, ChatIcon, MicIcon } from "./components/icons";
+import { textModelsAllowed } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  const session = await auth();
+const MODES = [
+  {
+    href: "/voice",
+    title: "Voice conversation",
+    description:
+      "Talk naturally in real time with Amazon Nova 2 Sonic. Interrupt any time; transcripts appear as you speak.",
+    tags: ["Real-time", "Barge-in", "Live transcript"],
+    Icon: MicIcon,
+  },
+  {
+    href: "/text",
+    title: "Text chat",
+    description:
+      "Streaming chat with frontier models on Amazon Bedrock. Switch models from the toolbar.",
+    tags: ["Streaming", `${textModelsAllowed.length} models`, "Converse API"],
+    Icon: ChatIcon,
+  },
+];
 
+export default function Home() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-8 p-8">
-      <h1 className="text-3xl font-semibold">AI Assistant</h1>
-      {session?.user && (
-        <p className="text-sm opacity-70">
-          Signed in as {session.user.email ?? session.user.name}
-        </p>
-      )}
-      <p className="text-sm opacity-70">Choose a mode to start a session.</p>
-      <div className="flex gap-4">
-        <Link
-          href="/voice"
-          className="rounded-lg border px-6 py-3 font-medium hover:bg-foreground/5"
-        >
-          Voice
-        </Link>
-        <Link
-          href="/text"
-          className="rounded-lg border px-6 py-3 font-medium hover:bg-foreground/5"
-        >
-          Text
-        </Link>
-      </div>
-      {session?.user && (
-        <form
-          action={async () => {
-            "use server";
-            await signOut();
-          }}
-        >
-          <button className="text-sm underline opacity-70 hover:opacity-100">
-            Sign out
-          </button>
-        </form>
-      )}
-    </main>
+    <>
+      <AppHeader />
+
+      <section className="glow-hero border-b border-line">
+        <div className="mx-auto max-w-[1120px] px-6 pt-16 pb-14">
+          <span className="mb-4 inline-block rounded-full bg-accent-soft px-3 py-1 text-[13px] font-semibold tracking-[0.08em] text-accent uppercase">
+            Internal assistant
+          </span>
+          <h1 className="mb-3.5 text-[clamp(28px,4.4vw,44px)] leading-[1.18] font-bold tracking-tight text-ink">
+            Talk or type with your AI assistant
+          </h1>
+          <p className="max-w-[680px] text-[17.5px]">
+            Real-time voice conversations with Amazon Nova 2 Sonic, or streaming text chat
+            across Bedrock frontier models. Nothing you say or type is stored.
+          </p>
+        </div>
+      </section>
+
+      <main className="mx-auto max-w-[1120px] px-6 pt-12 pb-18">
+        <h2 className="mb-1.5 text-[22px] font-semibold tracking-tight text-ink">Choose a mode</h2>
+        <p className="mb-6 text-muted">Pick one to start a session.</p>
+
+        <div className="grid gap-4.5 md:grid-cols-2">
+          {MODES.map(({ href, title, description, tags, Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              className="group glow-card flex flex-col gap-4 rounded-2xl border border-line p-7 transition duration-200 hover:-translate-y-0.5 hover:border-accent hover:shadow-card"
+            >
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-[20px] text-accent">
+                <Icon />
+              </span>
+              <div>
+                <h3 className="mb-1 text-[19px] font-semibold text-ink">{title}</h3>
+                <p className="text-[15px] text-muted">{description}</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((t) => (
+                  <span
+                    key={t}
+                    className="rounded-full border border-line bg-bg-alt px-2.5 text-[12.5px] text-body"
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+              <span className="mt-auto flex items-center gap-1.5 text-sm font-semibold text-accent">
+                Start
+                <ArrowRightIcon className="transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </main>
+    </>
   );
 }

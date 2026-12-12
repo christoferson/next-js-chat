@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ChevronDownIcon, PlusIcon, SendIcon, SparkIcon } from "../components/icons";
 
 interface ModelOption {
   id: string;
@@ -12,6 +13,12 @@ interface ChatMessage {
   content: string;
 }
 
+const SUGGESTIONS = [
+  "Summarize a long document",
+  "Draft a polite follow-up email",
+  "Explain a concept simply",
+];
+
 export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
   const [models, setModels] = useState<ModelOption[]>([]);
   const [modelId, setModelId] = useState<string>("");
@@ -20,6 +27,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     fetch("/api/models")
@@ -34,6 +42,20 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  // Grow the composer with its content, up to max-h (then it scrolls).
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input]);
+
+  function newChat() {
+    setMessages([]);
+    setError(null);
+    inputRef.current?.focus();
+  }
 
   async function send() {
     const text = input.trim();
@@ -94,69 +116,147 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
     }
   }
 
+  const modelLabel = models.find((m) => m.id === modelId)?.label ?? "the assistant";
+
   return (
-    <div className="mx-auto flex h-screen max-w-3xl flex-col p-4">
-      <header className="flex items-center justify-between gap-4 border-b pb-3">
-        <h1 className="text-lg font-semibold">Text chat</h1>
-        <select
-          className="rounded-md border bg-background px-2 py-1 text-sm"
-          value={modelId}
-          onChange={(e) => setModelId(e.target.value)}
-          disabled={busy}
-        >
-          {models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </header>
-
-      <p className="mt-2 rounded-md bg-foreground/5 px-3 py-2 text-xs opacity-70">
-        System prompt: {systemPrompt}
-      </p>
-
-      <div className="flex-1 space-y-3 overflow-y-auto py-4">
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={`max-w-[80%] whitespace-pre-wrap rounded-xl px-4 py-2 text-sm ${
-              m.role === "user"
-                ? "ml-auto bg-foreground text-background"
-                : "mr-auto border"
-            }`}
-          >
-            {m.content || (busy && i === messages.length - 1 ? "…" : "")}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Toolbar */}
+      <div className="border-b border-line">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-6 py-3">
+          <div className="relative">
+            <select
+              aria-label="Model"
+              className="appearance-none rounded-lg border border-line bg-card py-1.5 pr-9 pl-3 text-sm font-medium text-ink hover:border-line-strong disabled:opacity-60"
+              value={modelId}
+              onChange={(e) => setModelId(e.target.value)}
+              disabled={busy}
+            >
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[14px] text-muted" />
           </div>
-        ))}
-        <div ref={bottomRef} />
+          <button
+            type="button"
+            onClick={newChat}
+            disabled={busy || messages.length === 0}
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-sm text-body hover:border-accent hover:text-ink disabled:pointer-events-none disabled:opacity-50"
+          >
+            <PlusIcon className="text-[14px]" />
+            New chat
+          </button>
+        </div>
       </div>
 
-      {error && <p className="pb-2 text-sm text-red-500">{error}</p>}
+      {/* Messages */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl px-6 py-8">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center pt-[8vh] text-center">
+              <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-[20px] text-accent">
+                <SparkIcon />
+              </span>
+              <h2 className="text-[22px] font-semibold tracking-tight text-ink">How can I help?</h2>
+              <p className="mt-1 max-w-md text-sm text-muted">{systemPrompt}</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      setInput(s);
+                      inputRef.current?.focus();
+                    }}
+                    className="rounded-full border border-line bg-card px-3.5 py-1.5 text-sm text-body hover:border-accent hover:bg-accent-soft hover:text-ink"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {messages.map((m, i) =>
+                m.role === "user" ? (
+                  <div key={i} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-br-md border border-accent-border bg-accent-soft px-4 py-2.5 whitespace-pre-wrap text-ink">
+                      {m.content}
+                    </div>
+                  </div>
+                ) : (
+                  <div key={i} className="flex gap-3">
+                    <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-lg bg-accent-soft text-[13px] text-accent">
+                      <SparkIcon />
+                    </span>
+                    <div className="min-w-0 flex-1 pt-0.5 whitespace-pre-wrap text-body">
+                      {m.content ||
+                        (busy && i === messages.length - 1 && (
+                          <span className="inline-flex gap-1 py-2" aria-label="Thinking">
+                            {[0, 1, 2].map((d) => (
+                              <span
+                                key={d}
+                                className="typing-dot h-1.5 w-1.5 rounded-full bg-accent"
+                                style={{ animationDelay: `${d * 0.15}s` }}
+                              />
+                            ))}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+      </div>
 
-      <form
-        className="flex gap-2 border-t pt-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <input
-          className="flex-1 rounded-md border bg-background px-3 py-2 text-sm"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Type a message…"
-          disabled={busy}
-          autoFocus
-        />
-        <button
-          type="submit"
-          className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-foreground/5 disabled:opacity-50"
-          disabled={busy || !input.trim()}
+      {/* Composer */}
+      <div className="mx-auto w-full max-w-3xl px-6 pb-5">
+        {error && (
+          <p className="mb-3 rounded-lg border border-danger/30 bg-danger-soft px-3.5 py-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <form
+          className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 pl-4 shadow-card focus-within:border-accent-border"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
         >
-          Send
-        </button>
-      </form>
+          <textarea
+            ref={inputRef}
+            rows={1}
+            className="max-h-48 flex-1 resize-none bg-transparent py-1.5 text-ink outline-none placeholder:text-muted focus-visible:outline-none"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              // isComposing: don't send while an IME (e.g. Japanese) is mid-composition
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            placeholder={`Message ${modelLabel}…`}
+            autoFocus
+          />
+          <button
+            type="submit"
+            aria-label="Send"
+            className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-accent-solid text-[16px] text-white transition hover:brightness-110 disabled:opacity-40"
+            disabled={busy || !input.trim()}
+          >
+            <SendIcon />
+          </button>
+        </form>
+        <p className="mt-2 text-center text-xs text-muted">
+          Enter to send · Shift+Enter for a new line · Conversations are not stored
+        </p>
+      </div>
     </div>
   );
 }

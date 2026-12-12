@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { themeInitScript } from "./components/theme-toggle";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -12,10 +13,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="min-h-screen bg-background text-foreground antialiased">
-        {children}
-      </body>
+    // data-theme is set by themeInitScript before hydration, hence the warning opt-out.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-dvh bg-bg font-sans text-body antialiased">{children}</body>
     </html>
   );
 }
