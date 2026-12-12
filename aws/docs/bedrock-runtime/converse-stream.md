@@ -12,7 +12,7 @@
 **`bedrock:InvokeModelWithResponseStream`** (NOT `InvokeModel`; note for CDK IAM policy).
 
 `modelId` accepts a base model ID, an **inference profile ID** (our case:
-`global.anthropic.claude-sonnet-5`, `global.anthropic.claude-sonnet-4-5-20250929-v1:0`),
+`global.anthropic.claude-sonnet-5-5`, `global.anthropic.claude-opus-5-5`, ... — full list in lib/config.ts),
 or various ARNs.
 
 ## Request (fields we use)

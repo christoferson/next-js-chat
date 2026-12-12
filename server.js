@@ -15,9 +15,15 @@ const handle = app.getRequestHandler();
 
 // Validate the Auth.js session cookie carried on the same-origin WS upgrade request
 // (spec §8). Cookie name/salt semantics per aws/docs/auth/authjs-v5-cognito.md.
-// AUTH_WS_INSECURE_OK=1 permits unauthenticated upgrades for local dev only.
+// AUTH_DISABLED=1 / AUTH_WS_INSECURE_OK=1 permit unauthenticated upgrades for local
+// dev only (ignored in production, matching auth.ts).
 async function isAuthorizedUpgrade(request) {
-  if (process.env.AUTH_WS_INSECURE_OK === "1") return true;
+  if (
+    dev &&
+    (process.env.AUTH_DISABLED === "1" || process.env.AUTH_WS_INSECURE_OK === "1")
+  ) {
+    return true;
+  }
   if (!process.env.AUTH_SECRET) return false;
   // Viewer connects to CloudFront over HTTPS, so the browser holds the
   // __Secure- cookie even though CloudFront→ALB→task is plain HTTP.

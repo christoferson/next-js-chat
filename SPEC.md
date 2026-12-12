@@ -18,7 +18,7 @@ Priorities (in order): (1) low-latency, always-listening voice; (2) streaming te
 - English and Japanese support, with BOTH a manual EN/JA toggle AND auto-detect option.
 - Cognito-based authentication (OAuth) via NextAuth/Auth.js v5; admin-created users only.
 - Configurable system prompt / persona (exposed via config, general-purpose default).
-- Selectable text model (Claude Sonnet 4.5 and Sonnet 5).
+- Selectable text model (recent frontier models via global inference profiles; Converse API so models change without code changes).
 - Simple speaking indicator / waveform for voice.
 - Deployable via AWS CDK with CodeCommit → CodePipeline CI/CD.
 - CloudFront in front of ALB (provides HTTPS without a custom domain).
@@ -60,8 +60,8 @@ ECS Fargate task: Next.js custom Node server
   ▼
 Amazon Bedrock (us-east-1)
   ├── amazon.nova-2-sonic-v1:0                          (speech-to-speech)
-  ├── global.anthropic.claude-sonnet-5                  (text, selectable)
-  └── global.anthropic.claude-sonnet-4-5-20250929-v1:0  (text, selectable)
+  └── global.* inference profiles (Claude 5.x, Nova 2 Lite, GPT-6.3, Grok, Kimi)
+      — text, selectable; list in lib/config.ts
 ```
 
 ### 4.2 Voice data path (critical)
@@ -115,8 +115,8 @@ CloudFront and ALB both support WebSocket pass-through.
 # Bedrock
 AWS_REGION=us-east-1
 BEDROCK_VOICE_MODEL_ID=amazon.nova-2-sonic-v1:0
-BEDROCK_TEXT_MODEL_DEFAULT=global.anthropic.claude-sonnet-4-5-20250929-v1:0
-BEDROCK_TEXT_MODELS_ALLOWED=global.anthropic.claude-sonnet-5,global.anthropic.claude-sonnet-4-5-20250929-v1:0
+BEDROCK_TEXT_MODEL_DEFAULT=global.anthropic.claude-sonnet-5-5
+BEDROCK_TEXT_MODELS_ALLOWED=global.anthropic.claude-sonnet-5-5,global.anthropic.claude-opus-5-5,global.anthropic.claude-fable-5-2,global.anthropic.claude-haiku-5-5,global.amazon.nova-2-lite-v1:0,global.openai.gpt-6.3-astra,global.xai.grok-4.7,global.moonshotai.kimi-k3.1
 
 # Persona / system prompt
 DEFAULT_SYSTEM_PROMPT="You are a helpful general-purpose assistant."
@@ -151,7 +151,7 @@ Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS ta
   - stop button.
 - **Text screen**:
   - streaming chat bubbles.
-  - model selector dropdown (Sonnet 4.5 / Sonnet 5).
+  - model selector dropdown (allow-listed models).
   - system prompt shown read-only (configurable via env for v1).
 - Responsive but desktop-first. No PWA.
 

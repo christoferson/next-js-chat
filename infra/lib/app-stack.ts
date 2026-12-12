@@ -17,11 +17,18 @@ import * as cr from "aws-cdk-lib/custom-resources";
 import type { Construct } from "constructs";
 
 const VOICE_MODEL_ID = "amazon.nova-2-sonic-v1:0";
-const TEXT_MODEL_DEFAULT = "global.anthropic.claude-sonnet-4-5-20250929-v1:0";
+// Global cross-region inference profiles only; keep in sync with lib/config.ts.
 const TEXT_MODELS_ALLOWED = [
-  "global.anthropic.claude-sonnet-5",
-  "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "global.anthropic.claude-sonnet-5-5",
+  "global.anthropic.claude-opus-5-5",
+  "global.anthropic.claude-fable-5-2",
+  "global.anthropic.claude-haiku-5-5",
+  "global.amazon.nova-2-lite-v1:0",
+  "global.openai.gpt-6.3-astra",
+  "global.xai.grok-4.7",
+  "global.moonshotai.kimi-k3.1",
 ];
+const TEXT_MODEL_DEFAULT = TEXT_MODELS_ALLOWED[0];
 
 export class AppStack extends cdk.Stack {
   public readonly service: ecs.FargateService;
@@ -112,8 +119,11 @@ export class AppStack extends cdk.Stack {
         ],
         resources: [
           `arn:aws:bedrock:${this.region}::foundation-model/${VOICE_MODEL_ID}`,
-          "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-5*",
-          "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-5*",
+          // `*` region also matches the region-less ARN global profiles resolve to.
+          ...TEXT_MODELS_ALLOWED.map(
+            (profile) =>
+              `arn:aws:bedrock:*::foundation-model/${profile.replace(/^global\./, "")}`
+          ),
           ...TEXT_MODELS_ALLOWED.map(
             (profile) =>
               `arn:aws:bedrock:*:${this.account}:inference-profile/${profile}`

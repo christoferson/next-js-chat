@@ -2,7 +2,11 @@
 // (`authorized` callback in auth.ts) except: auth endpoints themselves, the
 // unauthenticated ALB health check, and static assets. /ws/voice never reaches
 // this (WebSocket upgrades bypass the proxy) — it is gated in server.js.
-export { auth as proxy } from "@/auth";
+// With AUTH_DISABLED=1 (dev only, see auth.ts) every request passes through.
+import { NextResponse } from "next/server";
+import { auth, authDisabled } from "@/auth";
+
+export const proxy = authDisabled ? () => NextResponse.next() : auth;
 
 export const config = {
   matcher: [
