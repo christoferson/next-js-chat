@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChatSettings, ModelSpec } from "@/lib/models";
 import {
   CheckIcon,
   ChevronDownIcon,
@@ -8,8 +9,23 @@ import {
   PlusIcon,
   SendIcon,
   SparkIcon,
+  TuneIcon,
 } from "../components/icons";
 import MarkdownMessage from "./markdown";
+import SettingsDrawer, { settingsSummary } from "./settings-drawer";
+
+// Per-model settings persist in the browser only (no server-side storage).
+const SETTINGS_STORAGE_KEY = "chat-settings";
+
+function loadSettings(): Record<string, ChatSettings> {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 // Copies the reply's raw markdown (what ChatGPT copies too); shows a check for 2s.
 function CopyButton({ text }: { text: string }) {
@@ -38,25 +54,16 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-interface ModelOption {
-  id: string;
-  label: string;
-}
-
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
 }
 
-const SUGGESTIONS = [
-  "Summarize a long document",
-  "Draft a polite follow-up email",
-  "Explain a concept simply",
-];
-
 export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
-  const [models, setModels] = useState<ModelOption[]>([]);
+  const [models, setModels] = useState<ModelSpec[]>([]);
   const [modelId, setModelId] = useState<string>("");
+  const [settingsByModel, setSettingsByModel] = useState<Record<string, ChatSettings>>({});
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,7 +79,22 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
         setModelId(data.default);
       })
       .catch(() => setError("Failed to load model list"));
+    setSettingsByModel(loadSettings());
   }, []);
+
+  const spec = models.find((m) => m.id === modelId);
+  const settings = settingsByModel[modelId] ?? {};
+
+  function updateSettings(next: ChatSettings) {
+    setSettingsByModel((cur) => {
+      const all = { ...cur, [modelId]: next };
+      if (Object.keys(next).length === 0) delete all[modelId];
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(all));
+      return all;
+    });
+  }
+
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -105,7 +127,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history, modelId }),
+        body: JSON.stringify({ messages: history, modelId, settings }),
       });
       if (!res.ok || !res.body) {
         const detail = await res.json().catch(() => null);
@@ -133,6 +155,8 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
               next[next.length - 1] = { ...last, content: last.content + evt.text };
               return next;
             });
+          } else if (evt.type === "done" && evt.stopReason === "max_tokens") {
+            setError("The reply hit the max-token limit. Raise it in Settings to get longer answers.");
           } else if (evt.type === "error") {
             throw new Error(evt.message);
           }
@@ -151,7 +175,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
     }
   }
 
-  const modelLabel = models.find((m) => m.id === modelId)?.label ?? "the assistant";
+  const modelLabel = spec?.label ?? "the assistant";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -174,15 +198,27 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
             </select>
             <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[14px] text-muted" />
           </div>
-          <button
-            type="button"
-            onClick={newChat}
-            disabled={busy || messages.length === 0}
-            className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-sm text-body hover:border-accent hover:text-ink disabled:pointer-events-none disabled:opacity-50"
-          >
-            <PlusIcon className="text-[14px]" />
-            New chat
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              disabled={!spec}
+              aria-label="Model settings"
+              title="Model settings"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-card text-[15px] text-body hover:border-accent hover:text-ink disabled:opacity-50"
+            >
+              <TuneIcon />
+            </button>
+            <button
+              type="button"
+              onClick={newChat}
+              disabled={busy || messages.length === 0}
+              className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-sm text-body hover:border-accent hover:text-ink disabled:pointer-events-none disabled:opacity-50"
+            >
+              <PlusIcon className="text-[14px]" />
+              New chat
+            </button>
+          </div>
         </div>
       </div>
 
@@ -196,21 +232,6 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
               </span>
               <h2 className="text-[22px] font-semibold tracking-tight text-ink">How can I help?</h2>
               <p className="mt-1 max-w-md text-sm text-muted">{systemPrompt}</p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => {
-                      setInput(s);
-                      inputRef.current?.focus();
-                    }}
-                    className="rounded-full border border-line bg-card px-3.5 py-1.5 text-sm text-body hover:border-accent hover:bg-accent-soft hover:text-ink"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
             </div>
           ) : (
             <div className="space-y-6">
@@ -300,10 +321,32 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
             <SendIcon />
           </button>
         </form>
-        <p className="mt-2 text-center text-xs text-muted">
-          Enter to send · Shift+Enter for a new line · Conversations are not stored
-        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted">
+          {spec ? (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="flex items-center gap-1.5 hover:text-ink"
+              title="Open model settings"
+            >
+              <TuneIcon className="text-[12px]" />
+              {settingsSummary(spec, settings)}
+            </button>
+          ) : (
+            <span />
+          )}
+          <span>Enter to send · Shift+Enter for a new line · Not stored</span>
+        </div>
       </div>
+
+      <SettingsDrawer
+        open={settingsOpen}
+        onClose={closeSettings}
+        spec={spec}
+        settings={settings}
+        onChange={updateSettings}
+        onReset={() => updateSettings({})}
+      />
     </div>
   );
 }

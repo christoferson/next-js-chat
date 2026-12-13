@@ -41,11 +41,14 @@ No audio or conversation content is stored.
 | `app/voice/` | Voice UI, AudioWorklet capture (16 kHz PCM) and playback (24 kHz PCM) |
 | `app/text/` | Text chat UI with model selector |
 | `app/api/chat` | `POST` — streams a Converse reply as SSE |
-| `app/api/models` | `GET` — allowed text models + default |
+| `app/api/models` | `GET` — allowed text models, their inference settings, and the default |
 | `app/api/health` | `GET` — unauthenticated ALB health check |
 | `app/api/auth` | Auth.js routes |
 | `auth.ts`, `proxy.ts` | Auth.js config and the route gate (Next.js 16 proxy) |
-| `lib/config.ts` | Env-driven config, including the text model list |
+| `lib/config.ts` | Env-driven config (region, allow-list, system prompt) |
+| `lib/models.ts` | Text model catalog: IDs + the settings each model accepts |
+| `lib/inference.ts` | Builds the Converse request from a model + the user's settings |
+| `app/text/settings-drawer.tsx` | Per-model settings panel (effort, max tokens, temperature…) |
 | `infra/` | AWS CDK app — see [`infra/README.md`](infra/README.md) |
 | `aws/docs/` | Cached official docs the implementation is checked against |
 | `scripts/` | Manual end-to-end test scripts (voice, renewal, barge-in, WS auth) |
@@ -81,8 +84,8 @@ Other scripts: `npm run build`, `npm start` (production mode), `npm run typechec
 |---|---|---|
 | `AWS_REGION` | `us-east-1` | |
 | `BEDROCK_VOICE_MODEL_ID` | `amazon.nova-2-5-sonic` | In-region only (no inference profile); `amazon.nova-2-sonic-v1:0` also works |
-| `BEDROCK_TEXT_MODEL_DEFAULT` | first model in `lib/config.ts` | |
-| `BEDROCK_TEXT_MODELS_ALLOWED` | list in `lib/config.ts` | Comma-separated; requests for other models are rejected |
+| `BEDROCK_TEXT_MODEL_DEFAULT` | first model in `lib/models.ts` | |
+| `BEDROCK_TEXT_MODELS_ALLOWED` | every model in `lib/models.ts` | Comma-separated; requests for other models are rejected |
 | `DEFAULT_SYSTEM_PROMPT` | general-purpose assistant | Used by voice and text |
 | `AUTH_SECRET`, `AUTH_URL`, `AUTH_TRUST_HOST` | — | Auth.js v5; `AUTH_TRUST_HOST=true` is required behind CloudFront/ALB |
 | `AUTH_COGNITO_ID`, `AUTH_COGNITO_SECRET`, `AUTH_COGNITO_ISSUER` | — | Cognito app client |
@@ -92,10 +95,18 @@ Other scripts: `npm run build`, `npm start` (production mode), `npm run typechec
 
 All text models use **global cross-region inference profiles** (`global.` prefix):
 
-Claude Sonnet 5.5 (default), Claude Opus 5.5, Claude Fable 5.2, Claude Haiku 5.5,
-Amazon Nova 2 Lite, GPT-6.3 Astra, Grok 4.7, Kimi K3.1.
+| Model | Settings in the panel |
+|---|---|
+| Claude Sonnet 5.5 (default), Opus 5.5, Fable 5.2, Haiku 5.5 | Thinking effort (low → max), max tokens (up to 64K) |
+| Amazon Nova 2 Lite | Reasoning (off/low/medium/high), max tokens, temperature, top P — sampling is turned off at high reasoning |
+| GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, Grok 4.7, Kimi K3.1 | Thinking effort (low → max), max tokens (up to 32K) |
 
-To add or remove a model, edit the list in **both** `lib/config.ts` (labels, allow-list)
+Open the panel with the tune icon in the chat toolbar (or the summary line under the
+message box). Settings are remembered per model in the browser; the server re-checks
+them and drops anything the model doesn't accept. Field shapes and verified values are
+in `aws/docs/bedrock-runtime/reasoning-effort.md`.
+
+To add or remove a model, edit **both** `lib/models.ts` (ID, label, accepted settings)
 and `infra/lib/app-stack.ts` (`TEXT_MODELS_ALLOWED`, which scopes the task role's IAM
 permissions). No other code changes are needed.
 

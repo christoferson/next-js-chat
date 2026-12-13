@@ -1,10 +1,13 @@
 import { ConverseStreamCommand, type Message } from "@aws-sdk/client-bedrock-runtime";
 import { getBedrockClient } from "@/lib/bedrock";
 import { defaultSystemPrompt, isAllowedTextModel, textModelDefault } from "@/lib/config";
+import { buildInference } from "@/lib/inference";
+import { specFor, type ChatSettings } from "@/lib/models";
 
 export const dynamic = "force-dynamic";
 
-// Request body: { messages: [{role: "user"|"assistant", content: string}], modelId?: string }
+// Request body: { messages: [{role: "user"|"assistant", content: string}], modelId?: string,
+//                 settings?: ChatSettings } — settings are clamped/filtered per model.
 // Response: SSE stream of `data: {json}` events — see docstring on sseEvent below.
 // Event schema per aws/docs/bedrock-runtime/converse-stream.md.
 
@@ -16,6 +19,7 @@ interface ChatRequestMessage {
 interface ChatRequestBody {
   messages: ChatRequestMessage[];
   modelId?: string;
+  settings?: ChatSettings;
 }
 
 function sseEvent(payload: unknown): Uint8Array {
@@ -57,7 +61,10 @@ export async function POST(req: Request): Promise<Response> {
     modelId,
     messages,
     system: [{ text: defaultSystemPrompt }],
-    inferenceConfig: { maxTokens: 4096 },
+    ...buildInference(
+      specFor(modelId),
+      body.settings && typeof body.settings === "object" ? body.settings : {}
+    ),
   });
 
   let response;

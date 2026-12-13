@@ -119,7 +119,7 @@ CloudFront and ALB both support WebSocket pass-through.
 AWS_REGION=us-east-1
 BEDROCK_VOICE_MODEL_ID=amazon.nova-2-5-sonic
 BEDROCK_TEXT_MODEL_DEFAULT=global.anthropic.claude-sonnet-5-5
-BEDROCK_TEXT_MODELS_ALLOWED=global.anthropic.claude-sonnet-5-5,global.anthropic.claude-opus-5-5,global.anthropic.claude-fable-5-2,global.anthropic.claude-haiku-5-5,global.amazon.nova-2-lite-v1:0,global.openai.gpt-6.3-astra,global.xai.grok-4.7,global.moonshotai.kimi-k3.1
+BEDROCK_TEXT_MODELS_ALLOWED=global.anthropic.claude-sonnet-5-5,global.anthropic.claude-opus-5-5,global.anthropic.claude-fable-5-2,global.anthropic.claude-haiku-5-5,global.amazon.nova-2-lite-v1:0,global.openai.gpt-6.3-astra,global.openai.gpt-6.2-sol,global.openai.gpt-6.1-terra,global.openai.gpt-6-luna,global.xai.grok-4.7,global.moonshotai.kimi-k3.1
 
 # Persona / system prompt
 DEFAULT_SYSTEM_PROMPT="You are a helpful general-purpose assistant."
@@ -152,7 +152,9 @@ Secrets sourced from **AWS Secrets Manager / SSM Parameter Store** in the ECS ta
   - stop button.
 - **Text screen**:
   - streaming chat bubbles.
-  - model selector dropdown (allow-listed models).
+  - model selector dropdown (allow-listed models) + right-side settings drawer with the
+    inference settings the selected model accepts (effort, max tokens, temperature, top P);
+    remembered per model in the browser, re-validated server-side.
   - system prompt shown read-only (configurable via env for v1).
 - Responsive but desktop-first. No PWA.
 

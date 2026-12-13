@@ -17,7 +17,7 @@ import * as cr from "aws-cdk-lib/custom-resources";
 import type { Construct } from "constructs";
 
 const VOICE_MODEL_ID = "amazon.nova-2-5-sonic";
-// Global cross-region inference profiles only; keep in sync with lib/config.ts.
+// Global cross-region inference profiles only; keep in sync with lib/models.ts.
 const TEXT_MODELS_ALLOWED = [
   "global.anthropic.claude-sonnet-5-5",
   "global.anthropic.claude-opus-5-5",
@@ -25,6 +25,9 @@ const TEXT_MODELS_ALLOWED = [
   "global.anthropic.claude-haiku-5-5",
   "global.amazon.nova-2-lite-v1:0",
   "global.openai.gpt-6.3-astra",
+  "global.openai.gpt-6.2-sol",
+  "global.openai.gpt-6.1-terra",
+  "global.openai.gpt-6-luna",
   "global.xai.grok-4.7",
   "global.moonshotai.kimi-k3.1",
 ];
