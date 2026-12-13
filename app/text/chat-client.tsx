@@ -1,7 +1,42 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDownIcon, PlusIcon, SendIcon, SparkIcon } from "../components/icons";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  PlusIcon,
+  SendIcon,
+  SparkIcon,
+} from "../components/icons";
+import MarkdownMessage from "./markdown";
+
+// Copies the reply's raw markdown (what ChatGPT copies too); shows a check for 2s.
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard needs a secure context + permission; nothing useful to show.
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      aria-label={copied ? "Copied" : "Copy response"}
+      title={copied ? "Copied" : "Copy"}
+      className="flex h-7 w-7 items-center justify-center rounded-md text-[14px] text-muted transition-colors hover:bg-accent-soft hover:text-ink"
+    >
+      {copied ? <CheckIcon className="text-success" /> : <CopyIcon />}
+    </button>
+  );
+}
 
 interface ModelOption {
   id: string;
@@ -191,9 +226,20 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
                     <span className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-lg bg-accent-soft text-[13px] text-accent">
                       <SparkIcon />
                     </span>
-                    <div className="min-w-0 flex-1 pt-0.5 whitespace-pre-wrap text-body">
-                      {m.content ||
-                        (busy && i === messages.length - 1 && (
+                    <div className="min-w-0 flex-1 pt-0.5 text-body">
+                      {m.content ? (
+                        <>
+                          <MarkdownMessage>{m.content}</MarkdownMessage>
+                          {/* Hidden while this reply is still streaming */}
+                          {!(busy && i === messages.length - 1) && (
+                            <div className="mt-1.5 -ml-1.5 flex">
+                              <CopyButton text={m.content} />
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        busy &&
+                        i === messages.length - 1 && (
                           <span className="inline-flex gap-1 py-2" aria-label="Thinking">
                             {[0, 1, 2].map((d) => (
                               <span
@@ -203,7 +249,8 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
                               />
                             ))}
                           </span>
-                        ))}
+                        )
+                      )}
                     </div>
                   </div>
                 )
@@ -222,7 +269,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
           </p>
         )}
         <form
-          className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 pl-4 shadow-card focus-within:border-accent-border"
+          className="flex items-end gap-2 rounded-2xl border border-line bg-card p-2 pl-4 shadow-card"
           onSubmit={(e) => {
             e.preventDefault();
             send();
@@ -231,7 +278,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
           <textarea
             ref={inputRef}
             rows={1}
-            className="max-h-48 flex-1 resize-none bg-transparent py-1.5 text-ink outline-none placeholder:text-muted focus-visible:outline-none"
+            className="max-h-48 flex-1 resize-none bg-transparent py-1.5 text-ink outline-none placeholder:text-muted focus:outline-none focus-visible:outline-none"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {

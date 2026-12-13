@@ -13,6 +13,7 @@ pinned library versions below. Update `Saved` date and `Status` when fetched/ref
 | ws | 8.21.0 |
 | aws-cdk-lib | 2.261.0 (cli aws-cdk 2.1130.0) |
 | typescript | 5.9.3 |
+| react-markdown / remark-gfm | 10.1.0 / 4.0.1 |
 
 ## Saved documentation
 | # | Topic | Source URL | Saved | Version/date-stamp | Local path | Status |
@@ -34,6 +35,7 @@ pinned library versions below. Update `Saved` date and `Status` when fetched/ref
 | 11b | Next.js — deploying (Node/Docker; standalone caveat) | https://nextjs.org/docs/app/getting-started/deploying | 2026-07-11 | Next 16.2.10 / 2026-06-23 | aws/docs/nextjs/deploying-docker.md | SAVED |
 | 11c | ws — noServer upgrade routing, upgrade-time auth, ping/pong heartbeat | https://github.com/websockets/ws/blob/master/README.md | 2026-07-11 | ws 8.21.0 | aws/docs/nextjs/ws-library.md | SAVED |
 | 11d | Web Audio — AudioWorklet process contract, node ctor, AudioContext sampleRate | MDN (AudioWorkletProcessor/process, AudioWorkletNode, AudioContext) | 2026-07-11 | MDN live; autoplay section added 2026-12-13 (Chrome autoplay blog + MDN Autoplay guide) | aws/docs/nextjs/web-audio-worklet.md | SAVED |
+| 11e | react-markdown v10 props, security defaults, remark-gfm usage | https://github.com/remarkjs/react-markdown/blob/main/readme.md | 2026-12-13 | react-markdown 10.1.0 / remark-gfm 4.0.1 | aws/docs/nextjs/react-markdown.md | SAVED |
 | 12 | ECS Fargate — task def, service, ALB integration (via ecs_patterns) | CDK API docs | 2026-07-11 | aws-cdk-lib 2.261.0 | aws/docs/cdk/constructs-used.md | SAVED |
 | 13 | CDK — L2 constructs used (ECS, ALB, CloudFront, Cognito, ec2.Peer, ecs.Secret) | CDK API docs v2 | 2026-07-11 | aws-cdk-lib 2.261.0 | aws/docs/cdk/constructs-used.md | SAVED |
 | 14 | CodePipeline — CodeCommit source + CodeBuild + EcsDeployAction | CDK codepipeline_actions README | 2026-07-11 | aws-cdk-lib 2.261.0 | aws/docs/codepipeline/pipeline-ecs.md | SAVED |
