@@ -51,6 +51,7 @@ The Kimi K3.1 model card URL returned no content.
 | GPT-6 Luna | none, low, medium, high, xhigh, max | 400 |
 | Grok 4.7 | none, low, medium, high, xhigh, max (error lists these) | 400 |
 | Kimi K3.1 | none, low, medium, high, xhigh, max | 400 |
+| Amazon Ergo 1.0 | low, medium, high, xhigh, max (`none` → 400) — see ergo-1-0.md | 400 |
 - `minimal` is rejected by all of them.
 - Grok output tokens: 186 at low vs 294 at xhigh on the same prompt (effort takes effect).
 - maxTokens 16000 and 32000 accepted by all GPT-6.x, Grok 4.7, Kimi K3.1, Nova 2 Lite

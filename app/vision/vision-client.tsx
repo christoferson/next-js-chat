@@ -24,7 +24,7 @@ function imageFiles(list: FileList | null | undefined): File[] {
 
 export default function VisionClient() {
   const { models, modelId, setModelId, spec, settings, updateSettings, loadError } =
-    useModelSettings();
+    useModelSettings({ visionOnly: true });
   const { messages, busy, error, send, reset } = useChatStream<SessionImage>();
   const [images, setImages] = useState<SessionImage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);

@@ -106,6 +106,7 @@ All text models use **global cross-region inference profiles** (`global.` prefix
 | Claude Sonnet 5.5 (default), Opus 5.5, Fable 5.2, Haiku 5.5 | Thinking effort (low → max), max tokens (up to 64K) |
 | Amazon Nova 2 Lite | Reasoning (off/low/medium/high), max tokens, temperature, top P — sampling is turned off at high reasoning |
 | GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna, Grok 4.7, Kimi K3.1 | Thinking effort (low → max), max tokens (up to 32K) |
+| Amazon Ergo 1.0 (text only — not offered on the image page) | Thinking effort (low → max), max tokens 8K–128K (default 16K) |
 
 Open the panel with the tune icon in the chat toolbar (or the summary line under the
 message box). Settings are remembered per model in the browser; the server re-checks

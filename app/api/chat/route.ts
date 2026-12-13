@@ -106,6 +106,10 @@ export async function POST(req: Request): Promise<Response> {
   if (!isAllowedTextModel(modelId)) {
     return badRequest(`modelId not allowed: ${modelId}`);
   }
+  const spec = specFor(modelId);
+  if (!spec.vision && body.messages.some((m) => m.images?.length)) {
+    return badRequest(`${spec.label} does not accept images`);
+  }
 
   const messages: Message[] = body.messages.map((m) => ({
     role: m.role,
@@ -120,7 +124,7 @@ export async function POST(req: Request): Promise<Response> {
     messages,
     system: [{ text: defaultSystemPrompt }],
     ...buildInference(
-      specFor(modelId),
+      spec,
       body.settings && typeof body.settings === "object" ? body.settings : {}
     ),
   });

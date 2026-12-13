@@ -24,6 +24,7 @@ const TEXT_MODELS_ALLOWED = [
   "global.anthropic.claude-fable-5-2",
   "global.anthropic.claude-haiku-5-5",
   "global.amazon.nova-2-lite-v1:0",
+  "global.amazon.ergo-1.0",
   "global.openai.gpt-6.3-astra",
   "global.openai.gpt-6.2-sol",
   "global.openai.gpt-6.1-terra",

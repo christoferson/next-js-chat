@@ -30,6 +30,9 @@ export interface ModelSpec {
   id: string;
   label: string;
   provider: string;
+  // Accepts Converse image blocks (aws/docs/bedrock-runtime/image-input.md); gates the
+  // image page's model list and /api/chat image requests.
+  vision: boolean;
   maxTokens: RangeParam;
   temperature?: RangeParam; // omitted = model rejects sampling parameters
   topP?: RangeParam;
@@ -57,18 +60,30 @@ function claude(id: string, label: string, defaultEffort: string): ModelSpec {
     id,
     label,
     provider: "Anthropic",
+    vision: true,
     maxTokens: CLAUDE_TOKENS,
     effort: { style: "claude", levels: CLAUDE_LEVELS, defaultLabel: defaultEffort },
   };
 }
 
-function openaiStyle(id: string, label: string, provider: string, defaultLabel = "model default"): ModelSpec {
+// GPT / Grok / Kimi / Ergo: reasoning.effort. All verified to accept images except Ergo.
+function openaiStyle(
+  id: string,
+  label: string,
+  provider: string,
+  opts: { defaultLabel?: string; vision?: boolean; maxTokens?: RangeParam } = {}
+): ModelSpec {
   return {
     id,
     label,
     provider,
-    maxTokens: STANDARD_TOKENS,
-    effort: { style: "openai", levels: OPENAI_STYLE_LEVELS, defaultLabel },
+    vision: opts.vision ?? true,
+    maxTokens: opts.maxTokens ?? STANDARD_TOKENS,
+    effort: {
+      style: "openai",
+      levels: OPENAI_STYLE_LEVELS,
+      defaultLabel: opts.defaultLabel ?? "model default",
+    },
   };
 }
 
@@ -81,28 +96,37 @@ export const TEXT_MODELS: ModelSpec[] = [
     id: "global.amazon.nova-2-lite-v1:0",
     label: "Amazon Nova 2 Lite",
     provider: "Amazon",
+    vision: true,
     maxTokens: STANDARD_TOKENS,
     temperature: { min: 0, max: 1, default: 0.7, step: 0.1 },
     topP: { min: 0, max: 1, default: 0.9, step: 0.05 },
     // Default is reasoning off. At "high", temperature/topP/maxTokens must be unset.
     effort: { style: "nova", levels: ["low", "medium", "high"], defaultLabel: "off" },
   },
+  // Amazon Ergo-1.0 (aws/docs/bedrock-runtime/ergo-1-0.md): text-only, reasoning always on.
+  // The model card advises max tokens >= 8192 because reasoning uses part of the budget;
+  // max output 131,072.
+  openaiStyle("global.amazon.ergo-1.0", "Amazon Ergo 1.0", "Amazon", {
+    vision: false,
+    maxTokens: { min: 8192, max: 131072, default: 16384, step: 1024 },
+  }),
   openaiStyle("global.openai.gpt-6.3-astra", "GPT-6.3 Astra", "OpenAI"),
   openaiStyle("global.openai.gpt-6.2-sol", "GPT-6.2 Sol", "OpenAI"),
   openaiStyle("global.openai.gpt-6.1-terra", "GPT-6.1 Terra", "OpenAI"),
   openaiStyle("global.openai.gpt-6-luna", "GPT-6 Luna", "OpenAI"),
-  openaiStyle("global.xai.grok-4.7", "Grok 4.7", "xAI", "high"),
+  openaiStyle("global.xai.grok-4.7", "Grok 4.7", "xAI", { defaultLabel: "high" }),
   openaiStyle("global.moonshotai.kimi-k3.1", "Kimi K3.1", "Moonshot AI"),
 ];
 
 // Models added only via the BEDROCK_TEXT_MODELS_ALLOWED env var get conservative
-// settings: max tokens only.
+// settings: max tokens only, no images.
 export function specFor(modelId: string): ModelSpec {
   return (
     TEXT_MODELS.find((m) => m.id === modelId) ?? {
       id: modelId,
       label: modelId,
       provider: "",
+      vision: false,
       maxTokens: { min: 256, max: 4096, default: 2048, step: 256 },
     }
   );

@@ -42,6 +42,11 @@ Sources:
   GPT-6.x report implausibly low `usage.inputTokens` for images (2 tokens for the 3.6 MB
   image), so token metrics under-count image cost for GPT.
 
+## Amazon Ergo 1.0
+- Text-only (model card: input modality Text). Probe: an image block returns
+  ValidationException "This model doesn't support the image content block". Marked
+  `vision: false` in lib/models.ts — hidden on the image page, images rejected by /api/chat.
+
 ## Implications for the image page
 - Lowest common denominator: **5 images per request** (Nova), and images are resent with
   history each turn, so the cap applies to the whole conversation.
