@@ -1,8 +1,10 @@
 import {
   ConverseStreamCommand,
   type ContentBlock,
+  type ConverseStreamCommandOutput,
   type Message,
 } from "@aws-sdk/client-bedrock-runtime";
+import { relayTurn } from "@/lib/chat/converse-stream";
 import { getBedrockClient } from "@/lib/bedrock";
 import { defaultSystemPrompt, isAllowedTextModel, textModelDefault } from "@/lib/config";
 import {
@@ -15,6 +17,7 @@ import {
 } from "@/lib/images";
 import { buildInference } from "@/lib/inference";
 import { specFor, type ChatSettings } from "@/lib/models";
+import { isValidTimeZone, textChatTools } from "@/lib/chat/tools";
 
 export const dynamic = "force-dynamic";
 
@@ -72,7 +75,12 @@ interface ChatRequestBody {
   messages: ChatRequestMessage[];
   modelId?: string;
   settings?: ChatSettings;
+  tools?: boolean; // offer the text-chat tools (lib/chat/tools) for this request
+  timeZone?: string; // browser's IANA timezone, the date/time tool's default
 }
+
+// Safety cap on model calls per user turn when the model keeps calling tools.
+const MAX_TOOL_ROUNDS = 5;
 
 function sseEvent(payload: unknown): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`);
@@ -119,19 +127,28 @@ export async function POST(req: Request): Promise<Response> {
     return badRequest("each message needs text or images");
   }
 
-  const command = new ConverseStreamCommand({
-    modelId,
-    messages,
-    system: [{ text: defaultSystemPrompt }],
-    ...buildInference(
-      spec,
-      body.settings && typeof body.settings === "object" ? body.settings : {}
-    ),
-  });
+  // Tools (text chat only, opt-in per request): every tool registered in lib/chat/tools.
+  // Tools get the browser's timezone, since the server runs in UTC.
+  const toolConfig = body.tools === true ? textChatTools.toolConfig : undefined;
+  const useTools = toolConfig !== undefined;
+  const toolContext = { timeZone: isValidTimeZone(body.timeZone) ? body.timeZone : "UTC" };
+  const inference = buildInference(
+    spec,
+    body.settings && typeof body.settings === "object" ? body.settings : {}
+  );
+  const command = (msgs: Message[]) =>
+    new ConverseStreamCommand({
+      modelId,
+      messages: msgs,
+      system: [{ text: defaultSystemPrompt }],
+      ...inference,
+      // Must be present on every call once history holds toolUse/toolResult blocks.
+      ...(toolConfig ? { toolConfig } : {}),
+    });
 
-  let response;
+  let response: ConverseStreamCommandOutput;
   try {
-    response = await getBedrockClient().send(command);
+    response = await getBedrockClient().send(command(messages));
   } catch (err) {
     const name = err instanceof Error ? err.name : "UnknownError";
     const message = err instanceof Error ? err.message : String(err);
@@ -145,6 +162,7 @@ export async function POST(req: Request): Promise<Response> {
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      const emit = (payload: unknown) => controller.enqueue(sseEvent(payload));
       // While a model thinks it may stream nothing visible for a long time; CloudFront
       // drops the request after readTimeout (60s) without bytes
       // (aws/docs/cloudfront/request-limits.md). An SSE comment line keeps it alive and
@@ -153,47 +171,51 @@ export async function POST(req: Request): Promise<Response> {
         () => controller.enqueue(new TextEncoder().encode(": keepalive\n\n")),
         15_000
       );
+      // Usage and latency summed over every model call in this turn (tool rounds included).
+      const usage = { inputTokens: 0, outputTokens: 0, totalTokens: 0 };
+      let latencyMs = 0;
+      let wroteText = false;
       try {
-        for await (const event of response.stream ?? []) {
-          if (event.contentBlockDelta?.delta?.text) {
-            controller.enqueue(
-              sseEvent({ type: "delta", text: event.contentBlockDelta.delta.text })
-            );
-          } else if (event.messageStop) {
-            controller.enqueue(
-              sseEvent({ type: "done", stopReason: event.messageStop.stopReason })
-            );
-          } else if (event.metadata?.usage) {
-            controller.enqueue(
-              sseEvent({
-                type: "usage",
-                usage: event.metadata.usage,
-                latencyMs: event.metadata.metrics?.latencyMs,
-              })
-            );
-          } else if (
-            event.internalServerException ||
-            event.modelStreamErrorException ||
-            event.validationException ||
-            event.throttlingException ||
-            event.serviceUnavailableException
-          ) {
-            const errEvent =
-              event.internalServerException ??
-              event.modelStreamErrorException ??
-              event.validationException ??
-              event.throttlingException ??
-              event.serviceUnavailableException;
-            controller.enqueue(
-              sseEvent({ type: "error", message: errEvent?.message ?? "stream error" })
-            );
+        for (let round = 1; ; round++) {
+          const turn = await relayTurn(response.stream, (text, firstInRound) => {
+            // Separate text written before a tool call from text after it.
+            if (firstInRound && wroteText) emit({ type: "delta", text: "\n\n" });
+            wroteText = true;
+            emit({ type: "delta", text });
+          });
+          usage.inputTokens += turn.usage.inputTokens;
+          usage.outputTokens += turn.usage.outputTokens;
+          usage.totalTokens += turn.usage.totalTokens;
+          latencyMs += turn.latencyMs;
+
+          if (!useTools || turn.stopReason !== "tool_use") {
+            emit({ type: "done", stopReason: turn.stopReason });
             break;
           }
+          if (round >= MAX_TOOL_ROUNDS) {
+            emit({ type: "error", message: `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.` });
+            break;
+          }
+
+          // Assistant turn goes back unchanged (reasoning + signature, text, toolUse), then
+          // one user message with a result for every toolUse.
+          messages.push({ role: "assistant", content: turn.content });
+          const results: ContentBlock[] = [];
+          for (const block of turn.content) {
+            if (!("toolUse" in block) || !block.toolUse) continue;
+            const { toolUseId, name, input } = block.toolUse;
+            const output = await textChatTools.invoke(name ?? "", input, toolContext);
+            emit({ type: "tool", name, input, result: output.content, error: !!output.isError });
+            results.push({ toolResult: { toolUseId, content: [{ json: output.content }] } });
+          }
+          messages.push({ role: "user", content: results });
+          response = await getBedrockClient().send(command(messages));
         }
+        emit({ type: "usage", usage, latencyMs });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error("[api/chat] stream relay error:", message);
-        controller.enqueue(sseEvent({ type: "error", message }));
+        emit({ type: "error", message });
       } finally {
         clearInterval(keepalive);
         controller.close();

@@ -1,7 +1,40 @@
 import CopyButton from "./copy-button";
-import { SparkIcon } from "./icons";
+import { SparkIcon, WrenchIcon } from "./icons";
 import MarkdownMessage from "./markdown";
-import type { ReplyMetrics } from "./use-chat-stream";
+import type { ReplyMetrics, ToolCallView } from "./use-chat-stream";
+
+// One collapsible chip per tool the model called; expands to the raw input/result JSON.
+function ToolCalls({ calls }: { calls: ToolCallView[] }) {
+  return (
+    <div className="mb-2 flex flex-col gap-1.5">
+      {calls.map((call, i) => (
+        <details
+          key={i}
+          className={`group rounded-lg border text-xs ${
+            call.error ? "border-danger/30 bg-danger-soft" : "border-line bg-bg-alt"
+          }`}
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-2.5 py-1.5 text-muted select-none hover:text-ink">
+            <WrenchIcon className={`text-[12px] ${call.error ? "text-danger" : "text-accent"}`} />
+            <span>{call.error ? "Tool failed:" : "Used tool"}</span>
+            <code className="font-mono text-ink">{call.name}</code>
+            <span className="ml-auto opacity-60 group-open:rotate-90">›</span>
+          </summary>
+          <div className="space-y-1.5 border-t border-line px-2.5 py-2 font-mono text-[11px] leading-relaxed break-all text-body">
+            <p>
+              <span className="text-muted">input </span>
+              {JSON.stringify(call.input)}
+            </p>
+            <p>
+              <span className="text-muted">result </span>
+              {JSON.stringify(call.result)}
+            </p>
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
 
 function formatMetrics(m: ReplyMetrics): string {
   const parts = [m.model];
@@ -16,11 +49,13 @@ export default function AssistantMessage({
   content,
   streaming,
   metrics,
+  toolCalls,
   showMetrics = false,
 }: {
   content: string;
   streaming: boolean;
   metrics?: ReplyMetrics;
+  toolCalls?: ToolCallView[];
   showMetrics?: boolean;
 }) {
   return (
@@ -29,6 +64,7 @@ export default function AssistantMessage({
         <SparkIcon />
       </span>
       <div className="min-w-0 flex-1 pt-0.5 text-body">
+        {toolCalls && toolCalls.length > 0 && <ToolCalls calls={toolCalls} />}
         {content ? (
           <>
             <MarkdownMessage>{content}</MarkdownMessage>

@@ -81,6 +81,13 @@ export const MonitorIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const WrenchIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l2.7-2.7a4 4 0 0 0 5-5L14 2l.7.7" />
+    <path d="M9 15l-6 6" />
+  </Svg>
+);
+
 export const ImageIcon = (p: IconProps) => (
   <Svg {...p}>
     <rect x="3" y="4" width="18" height="16" rx="2" />

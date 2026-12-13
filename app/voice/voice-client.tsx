@@ -86,6 +86,7 @@ export default function VoiceClient() {
                 value={voiceId}
                 onChange={(e) => setVoiceId(e.target.value)}
                 disabled={running}
+                autoComplete="off"
               >
                 <optgroup label="Multilingual">
                   {POLYGLOT_VOICES.map((v) => (

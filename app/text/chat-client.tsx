@@ -33,7 +33,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
     const text = input.trim();
     if (!text || busy) return;
     setInput("");
-    void send(text, { modelId, modelLabel: spec?.label ?? modelId, settings });
+    void send(text, { modelId, modelLabel: spec?.label ?? modelId, settings, tools: true });
   }
 
   const modelLabel = spec?.label ?? "the assistant";
@@ -50,6 +50,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
               type="button"
               onClick={() => setSettingsOpen(true)}
               disabled={!spec}
+              autoComplete="off"
               aria-label="Model settings"
               title="Model settings"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-card text-[15px] text-body hover:border-accent hover:text-ink disabled:opacity-50"
@@ -60,6 +61,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
               type="button"
               onClick={newChat}
               disabled={busy || messages.length === 0}
+              autoComplete="off"
               className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-sm text-body hover:border-accent hover:text-ink disabled:pointer-events-none disabled:opacity-50"
             >
               <PlusIcon className="text-[14px]" />
@@ -94,6 +96,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
                     key={i}
                     content={m.content}
                     streaming={busy && i === messages.length - 1}
+                    toolCalls={m.toolCalls}
                   />
                 )
               )}

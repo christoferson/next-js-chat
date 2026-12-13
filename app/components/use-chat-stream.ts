@@ -14,10 +14,20 @@ export interface ReplyMetrics {
   latencyMs?: number;
 }
 
+// A tool the server ran while producing a reply (display only — tool exchanges are not
+// sent back as history; the server runs the whole tool loop within one request).
+export interface ToolCallView {
+  name: string;
+  input: unknown;
+  result: unknown;
+  error: boolean;
+}
+
 export interface ChatMessage<Img extends ImagePayload = ImagePayload> {
   role: "user" | "assistant";
   content: string;
   images?: Img[]; // user turns only
+  toolCalls?: ToolCallView[]; // assistant turns only
   metrics?: ReplyMetrics; // assistant turns only, once the reply finishes
 }
 
@@ -41,7 +51,13 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
 
   async function send(
     text: string,
-    opts: { modelId: string; modelLabel: string; settings: ChatSettings; images?: Img[] }
+    opts: {
+      modelId: string;
+      modelLabel: string;
+      settings: ChatSettings;
+      images?: Img[];
+      tools?: boolean; // let the model call the server's text-chat tools
+    }
   ): Promise<boolean> {
     if (busy) return false;
     setError(null);
@@ -66,6 +82,9 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
           })),
           modelId: opts.modelId,
           settings: opts.settings,
+          tools: opts.tools === true,
+          // Tools default to the user's timezone (the server runs in UTC).
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
       if (!res.ok || !res.body) {
@@ -89,6 +108,14 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
           const evt = JSON.parse(line.slice(6));
           if (evt.type === "delta") {
             updateLast((m) => ({ ...m, content: m.content + evt.text }));
+          } else if (evt.type === "tool") {
+            const call: ToolCallView = {
+              name: evt.name,
+              input: evt.input,
+              result: evt.result,
+              error: !!evt.error,
+            };
+            updateLast((m) => ({ ...m, toolCalls: [...(m.toolCalls ?? []), call] }));
           } else if (evt.type === "usage") {
             metrics.inputTokens = evt.usage?.inputTokens;
             metrics.outputTokens = evt.usage?.outputTokens;

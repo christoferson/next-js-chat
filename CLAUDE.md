@@ -4,10 +4,34 @@ This file governs how you (Claude) implement this project. Read `spec.md` for WH
 build; this file defines HOW to build it correctly and how to avoid API-inconsistency
 errors.
 
-## 0. Golden Rule: Verify Against Official Docs Before Coding
+## Working Agreement (read first — overrides the rest of this file where they conflict)
 
-Do NOT write integration code from memory for any AWS service, SDK, or fast-moving
-library. APIs drift between versions and cause deploy/runtime failures. Instead:
+1. **Plan first, always.** Before any non-trivial change — and every design or UI
+   decision — present a short plan or options and wait for approval. Don't wait to be
+   asked for the plan.
+2. **State the task size up front** (trivial / small / medium / large) with a one-line
+   estimate. A simple task must stay simple: no unrequested refactors, frameworks,
+   extra features, or extra docs.
+3. **Testing:** by default run only the typecheck and unit tests (`npm test`). Do NOT run
+   integration tests (`npm run test:integration`), live Bedrock probes, or tests across
+   all models unless the user asks. If more testing seems worthwhile, ask first.
+4. **Docs:** fetch/cache official docs only when using a **new** external API or
+   library feature not already covered in `aws/docs/` — never for trivial changes or
+   changes unrelated to an external API. Ask first, listing the exact docs/APIs you want
+   to fetch, and let the user decide.
+5. **Minimal documentation:** don't update README/SPEC/manifest or write new doc files
+   unless the change alters behaviour users or deployers rely on, or the user asks.
+6. **Mid-task requests:** if the user sends new requirements while you're working,
+   pause, confirm how they change the plan, then continue — don't silently redo work.
+7. **15-minute cap:** no single task should take more than ~15 minutes of work. If it
+   will (or already has), stop, report progress, and offer options before continuing.
+
+## 0. Verify Against Official Docs for New APIs
+
+Do NOT write integration code from memory for an AWS service, SDK, or fast-moving
+library feature you haven't used here before. APIs drift between versions and cause
+deploy/runtime failures. When (and only when) a change needs a new API — and after the
+user approves per the Working Agreement:
 
 1. **Fetch the official documentation first.**
 2. **Save it locally** under `aws/docs/` (see structure below).
@@ -69,9 +93,10 @@ Maintain `aws/docs/_manifest.md` with one row per saved doc:
 `| topic | source URL | saved date | version/date-stamp | local path |`
 
 ### 1.4 Refresh policy
-- If a doc in `aws/docs/` is missing for a feature you're implementing, fetch it first.
-- If you encounter a runtime/deploy error that looks like an API mismatch, re-fetch the
-  relevant doc, update the local copy + manifest, then fix the code.
+- If a doc in `aws/docs/` is missing for a **new API** you're implementing, ask the user
+  (listing the docs) before fetching it.
+- If you encounter a runtime/deploy error that looks like an API mismatch, propose
+  re-fetching the relevant doc; with approval, update the local copy + manifest, then fix.
 
 ## 2. Version Pinning
 - Pin exact versions in `package.json` (no `^`/`~` on AWS SDK, NextAuth, CDK, `ws`,
@@ -103,8 +128,8 @@ Maintain `aws/docs/_manifest.md` with one row per saved doc:
 - Validate the requested text model against the allow-list from env.
 - Never persist audio or conversation content (v1 requirement).
 
-## 5. Error-Prevention Checklist (run before declaring a stage done)
-- [ ] Did I fetch and save the relevant official doc(s) to `aws/docs/`?
+## 5. Error-Prevention Checklist (for infra/deploy stages; skip for small app changes)
+- [ ] For any new API, did I (with approval) fetch and save the official doc to `aws/docs/`?
 - [ ] Do my API calls match the saved doc's exact request/response/event schema?
 - [ ] Are model IDs exactly as configured in spec/env?
 - [ ] Are SDK/library versions pinned and matched to the saved docs?

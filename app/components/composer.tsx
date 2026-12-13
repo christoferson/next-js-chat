@@ -67,6 +67,7 @@ export default function Composer({
           aria-label="Send"
           className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-accent-solid text-[16px] text-white transition hover:brightness-110 disabled:opacity-40"
           disabled={!canSend}
+          autoComplete="off"
         >
           <SendIcon />
         </button>

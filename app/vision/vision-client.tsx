@@ -181,6 +181,7 @@ export default function VisionClient() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               disabled={!spec}
+              autoComplete="off"
               aria-label="Model settings"
               title="Model settings"
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-card text-[15px] text-body hover:border-accent hover:text-ink disabled:opacity-50"
@@ -191,6 +192,7 @@ export default function VisionClient() {
               type="button"
               onClick={newSession}
               disabled={busy || (images.length === 0 && messages.length === 0)}
+              autoComplete="off"
               className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-sm text-body hover:border-accent hover:text-ink disabled:pointer-events-none disabled:opacity-50"
             >
               <PlusIcon className="text-[14px]" />
@@ -423,6 +425,7 @@ export default function VisionClient() {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={slotsLeft === 0}
+                  autoComplete="off"
                   aria-label="Attach images"
                   title={slotsLeft === 0 ? `${MAX_IMAGES_PER_SESSION} images per session` : "Attach images"}
                   className="-ml-2 flex h-9 w-9 flex-none items-center justify-center rounded-xl text-[17px] text-muted hover:bg-accent-soft hover:text-ink disabled:opacity-40"
