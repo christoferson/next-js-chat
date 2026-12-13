@@ -104,7 +104,7 @@
   }
 }
 
-/* Assistant markdown (app/text/markdown.tsx) */
+/* Assistant markdown (app/components/markdown.tsx) */
 @layer components {
   .markdown {
     overflow-wrap: anywhere;

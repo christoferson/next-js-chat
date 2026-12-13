@@ -1,19 +1,71 @@
-import { ConverseStreamCommand, type Message } from "@aws-sdk/client-bedrock-runtime";
+import {
+  ConverseStreamCommand,
+  type ContentBlock,
+  type Message,
+} from "@aws-sdk/client-bedrock-runtime";
 import { getBedrockClient } from "@/lib/bedrock";
 import { defaultSystemPrompt, isAllowedTextModel, textModelDefault } from "@/lib/config";
+import {
+  base64Bytes,
+  detectImageFormat,
+  isImageFormat,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES_PER_SESSION,
+  type ImagePayload,
+} from "@/lib/images";
 import { buildInference } from "@/lib/inference";
 import { specFor, type ChatSettings } from "@/lib/models";
 
 export const dynamic = "force-dynamic";
 
-// Request body: { messages: [{role: "user"|"assistant", content: string}], modelId?: string,
-//                 settings?: ChatSettings } — settings are clamped/filtered per model.
+// Request body: { messages: [{role: "user"|"assistant", content: string,
+//                 images?: ImagePayload[]}], modelId?: string, settings?: ChatSettings }
+// — settings are clamped/filtered per model; images only on user messages
+// (aws/docs/bedrock-runtime/image-input.md), never stored.
 // Response: SSE stream of `data: {json}` events — see docstring on sseEvent below.
 // Event schema per aws/docs/bedrock-runtime/converse-stream.md.
 
 interface ChatRequestMessage {
   role: "user" | "assistant";
   content: string;
+  images?: ImagePayload[];
+}
+
+// Returns an error message, or null if every image is acceptable.
+function validateImages(messages: ChatRequestMessage[]): string | null {
+  let count = 0;
+  for (const m of messages) {
+    if (m.images === undefined) continue;
+    if (m.role !== "user" || !Array.isArray(m.images)) {
+      return "images are only allowed as an array on user messages";
+    }
+    for (const img of m.images) {
+      if (!img || !isImageFormat(img.format) || typeof img.data !== "string") {
+        return "each image needs format png|jpeg|gif|webp and base64 data";
+      }
+      if (base64Bytes(img.data) > MAX_IMAGE_BYTES) {
+        return `each image must be at most ${MAX_IMAGE_BYTES} bytes`;
+      }
+      // First 16 base64 chars = 12 bytes, enough for every signature.
+      if (!detectImageFormat(Buffer.from(img.data.slice(0, 16), "base64"))) {
+        return "each image must be a valid PNG, JPEG, GIF or WebP file";
+      }
+      count++;
+    }
+  }
+  return count > MAX_IMAGES_PER_SESSION
+    ? `at most ${MAX_IMAGES_PER_SESSION} images per conversation`
+    : null;
+}
+
+function toContent(m: ChatRequestMessage): ContentBlock[] {
+  const images: ContentBlock[] = (m.images ?? []).map((img) => {
+    const bytes = Buffer.from(img.data, "base64");
+    // Send the format the bytes actually are; models reject a mismatched declaration.
+    return { image: { format: detectImageFormat(bytes) ?? img.format, source: { bytes } } };
+  });
+  // Converse rejects empty text blocks; an image-only turn sends just the images.
+  return m.content.trim() ? [...images, { text: m.content }] : images;
 }
 
 interface ChatRequestBody {
@@ -47,6 +99,9 @@ export async function POST(req: Request): Promise<Response> {
     }
   }
 
+  const imageError = validateImages(body.messages);
+  if (imageError) return badRequest(imageError);
+
   const modelId = body.modelId ?? textModelDefault;
   if (!isAllowedTextModel(modelId)) {
     return badRequest(`modelId not allowed: ${modelId}`);
@@ -54,8 +109,11 @@ export async function POST(req: Request): Promise<Response> {
 
   const messages: Message[] = body.messages.map((m) => ({
     role: m.role,
-    content: [{ text: m.content }],
+    content: toContent(m),
   }));
+  if (messages.some((m) => !m.content?.length)) {
+    return badRequest("each message needs text or images");
+  }
 
   const command = new ConverseStreamCommand({
     modelId,
@@ -83,6 +141,14 @@ export async function POST(req: Request): Promise<Response> {
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      // While a model thinks it may stream nothing visible for a long time; CloudFront
+      // drops the request after readTimeout (60s) without bytes
+      // (aws/docs/cloudfront/request-limits.md). An SSE comment line keeps it alive and
+      // is ignored by the client parser, which only reads `data:` lines.
+      const keepalive = setInterval(
+        () => controller.enqueue(new TextEncoder().encode(": keepalive\n\n")),
+        15_000
+      );
       try {
         for await (const event of response.stream ?? []) {
           if (event.contentBlockDelta?.delta?.text) {
@@ -94,7 +160,13 @@ export async function POST(req: Request): Promise<Response> {
               sseEvent({ type: "done", stopReason: event.messageStop.stopReason })
             );
           } else if (event.metadata?.usage) {
-            controller.enqueue(sseEvent({ type: "usage", usage: event.metadata.usage }));
+            controller.enqueue(
+              sseEvent({
+                type: "usage",
+                usage: event.metadata.usage,
+                latencyMs: event.metadata.metrics?.latencyMs,
+              })
+            );
           } else if (
             event.internalServerException ||
             event.modelStreamErrorException ||
@@ -119,6 +191,7 @@ export async function POST(req: Request): Promise<Response> {
         console.error("[api/chat] stream relay error:", message);
         controller.enqueue(sseEvent({ type: "error", message }));
       } finally {
+        clearInterval(keepalive);
         controller.close();
       }
     },

@@ -20,6 +20,7 @@ Priorities (in order): (1) low-latency, always-listening voice; (2) streaming te
 - Cognito-based authentication (OAuth) via NextAuth/Auth.js v5; admin-created users only.
 - Configurable system prompt / persona (exposed via config, general-purpose default).
 - Selectable text model (recent frontier models via global inference profiles; Converse API so models change without code changes).
+- Image reasoning page (/vision): image sessions of up to 5 images (attach, drag & drop, paste), multi-turn questions about them, optional client-side resize, per-reply token/latency metrics; images held in memory only. Task presets planned next.
 - Simple speaking indicator / waveform for voice.
 - Deployable via AWS CDK with CodeCommit → CodePipeline CI/CD.
 - CloudFront in front of ALB (provides HTTPS without a custom domain).

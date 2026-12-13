@@ -11,6 +11,10 @@ An internal web app for talking to an AI assistant, either by **real-time voice*
 - **Text** — token-by-token streaming chat over the Bedrock **Converse** API, with a model
   picker. Because Converse has one request shape for every model, switching models is a
   config change, not a code change.
+- **Image reasoning** — a split-view page (`/vision`): add up to 5 images by attaching,
+  dragging and dropping, or pasting, then hold a conversation about them with any model.
+  Large images are auto-resized in the browser (optional), and each reply shows tokens and
+  response time. Images stay in memory only.
 - **Auth** — Amazon Cognito (admin-created users only) via Auth.js v5. Disabled locally.
 
 See [`SPEC.md`](SPEC.md) for the full requirements and [`CLAUDE.md`](CLAUDE.md) for build
@@ -22,7 +26,7 @@ conventions.
 Browser ──HTTPS / WSS──▶ CloudFront ──▶ ALB (CloudFront-only) ──▶ ECS Fargate task
                                                                    server.js
                                                                    ├─ Next.js (pages, /api/*)
-                                                                   │   └─ /api/chat → Bedrock ConverseStream (SSE)
+                                                                   │   └─ /api/chat → Bedrock ConverseStream (SSE; text + images)
                                                                    └─ ws server  /ws/voice
                                                                        └─ Bedrock InvokeModelWithBidirectionalStream
 ```
@@ -37,10 +41,12 @@ No audio or conversation content is stored.
 |---|---|
 | `server.js` | Custom server: Next.js handler + `/ws/voice` upgrade (session-cookie auth, 30s ping keepalive) |
 | `server/voice-bridge.ts` | Browser ⇄ Nova 2.5 Sonic relay: audio in/out, transcripts, barge-in, session renewal (compiled to `dist-server/`) |
-| `app/page.tsx` | Landing page — choose Voice or Text |
+| `app/page.tsx` | Landing page — choose Voice, Text or Image reasoning |
 | `app/voice/` | Voice UI, AudioWorklet capture (16 kHz PCM) and playback (24 kHz PCM) |
-| `app/text/` | Text chat UI with model selector |
-| `app/api/chat` | `POST` — streams a Converse reply as SSE |
+| `app/text/` | Text chat UI |
+| `app/vision/` | Image reasoning UI (image stage + conversation) and browser-side image prep |
+| `app/components/` | Shared UI: header, model picker, settings drawer, composer, markdown, chat-stream hook |
+| `app/api/chat` | `POST` — streams a Converse reply as SSE (text + optional images on user turns) |
 | `app/api/models` | `GET` — allowed text models, their inference settings, and the default |
 | `app/api/health` | `GET` — unauthenticated ALB health check |
 | `app/api/auth` | Auth.js routes |
@@ -48,7 +54,7 @@ No audio or conversation content is stored.
 | `lib/config.ts` | Env-driven config (region, allow-list, system prompt) |
 | `lib/models.ts` | Text model catalog: IDs + the settings each model accepts |
 | `lib/inference.ts` | Builds the Converse request from a model + the user's settings |
-| `app/text/settings-drawer.tsx` | Per-model settings panel (effort, max tokens, temperature…) |
+| `lib/images.ts` | Image limits (formats, 5 per session, 3.75 MB each) shared by browser and server |
 | `infra/` | AWS CDK app — see [`infra/README.md`](infra/README.md) |
 | `aws/docs/` | Cached official docs the implementation is checked against |
 | `scripts/` | Manual end-to-end test scripts (voice, renewal, barge-in, WS auth) |

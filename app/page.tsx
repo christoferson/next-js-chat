@@ -1,6 +1,6 @@
 import Link from "next/link";
 import AppHeader from "./components/app-header";
-import { ArrowRightIcon, ChatIcon, MicIcon } from "./components/icons";
+import { ArrowRightIcon, ChatIcon, ImageIcon, MicIcon } from "./components/icons";
 import { textModelsAllowed } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +22,14 @@ const MODES = [
     tags: ["Streaming", `${textModelsAllowed.length} models`, "Converse API"],
     Icon: ChatIcon,
   },
+  {
+    href: "/vision",
+    title: "Image reasoning",
+    description:
+      "Show the model up to five images and ask about them — read text, explain charts, compare scenes.",
+    tags: ["Multi-image", "Drag, drop & paste", "Reply metrics"],
+    Icon: ImageIcon,
+  },
 ];
 
 export default function Home() {
@@ -38,7 +46,7 @@ export default function Home() {
             Talk or type with your AI assistant
           </h1>
           <p className="max-w-[680px] text-[17.5px]">
-            Real-time voice conversations with Amazon Nova 2.5 Sonic, or streaming text chat
+            Real-time voice with Amazon Nova 2.5 Sonic, streaming text chat, and image reasoning
             across Bedrock frontier models. Nothing you say or type is stored.
           </p>
         </div>
@@ -48,7 +56,7 @@ export default function Home() {
         <h2 className="mb-1.5 text-[22px] font-semibold tracking-tight text-ink">Choose a mode</h2>
         <p className="mb-6 text-muted">Pick one to start a session.</p>
 
-        <div className="grid gap-4.5 md:grid-cols-2">
+        <div className="grid gap-4.5 md:grid-cols-2 lg:grid-cols-3">
           {MODES.map(({ href, title, description, tags, Icon }) => (
             <Link
               key={href}

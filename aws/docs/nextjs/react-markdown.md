@@ -29,7 +29,7 @@ Plugin options: `remarkPlugins={[[remarkGfm, { singleTilde: false }]]}`.
 ## Packaging
 ESM only; Node 16+; modern browsers.
 
-## Our usage (app/text/markdown.tsx)
+## Our usage (app/components/markdown.tsx)
 Assistant messages only (user text stays plain). GFM for tables / strikethrough / task
 lists. Links open in a new tab with `rel="noopener noreferrer"`. Styling via the
 `.markdown` rules in app/globals.css (theme variables, light + dark).

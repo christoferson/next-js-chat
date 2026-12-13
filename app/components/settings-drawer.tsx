@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { samplingDisabled, type ChatSettings, type ModelSpec, type RangeParam } from "@/lib/models";
-import { CloseIcon } from "../components/icons";
+import { CloseIcon } from "./icons";
 
 // Right-side settings drawer (same pattern as streamlit-demo cmn/view/settings_dialog.py).
 // Shows only the settings the selected model accepts; the server re-validates them
