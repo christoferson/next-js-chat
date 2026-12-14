@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ImagePayload } from "@/lib/images";
 import type { ChatSettings } from "@/lib/models";
 
@@ -35,6 +35,8 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
   const [messages, setMessages] = useState<ChatMessage<Img>[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Random id for this chat; the server keys its in-memory conversation (tool records) on it.
+  const chatId = useRef(crypto.randomUUID());
 
   function updateLast(patch: (m: ChatMessage<Img>) => ChatMessage<Img>) {
     setMessages((cur) => {
@@ -45,6 +47,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
   }
 
   function reset() {
+    chatId.current = crypto.randomUUID();
     setMessages([]);
     setError(null);
   }
@@ -83,6 +86,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
           modelId: opts.modelId,
           settings: opts.settings,
           tools: opts.tools === true,
+          chatId: chatId.current,
           // Tools default to the user's timezone (the server runs in UTC).
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),

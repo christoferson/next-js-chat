@@ -5,6 +5,7 @@ import {
   type Message,
 } from "@aws-sdk/client-bedrock-runtime";
 import { relayTurn } from "@/lib/chat/converse-stream";
+import { conversationStore } from "@/lib/chat/conversation-store";
 import { getBedrockClient } from "@/lib/bedrock";
 import { defaultSystemPrompt, isAllowedTextModel, textModelDefault } from "@/lib/config";
 import {
@@ -77,6 +78,16 @@ interface ChatRequestBody {
   settings?: ChatSettings;
   tools?: boolean; // offer the text-chat tools (lib/chat/tools) for this request
   timeZone?: string; // browser's IANA timezone, the date/time tool's default
+  chatId?: string; // random per-chat id; keys the server-side conversation store
+}
+
+// Reasoning blocks are tied to the model that wrote them (signed / encrypted); drop them
+// from stored history so switching models mid-chat stays safe. Needed only inside a loop.
+function withoutReasoning(messages: Message[]): Message[] {
+  return messages.map((m) => ({
+    ...m,
+    content: (m.content ?? []).filter((b) => !("reasoningContent" in b && b.reasoningContent)),
+  }));
 }
 
 // Safety cap on model calls per user turn when the model keeps calling tools.
@@ -119,11 +130,11 @@ export async function POST(req: Request): Promise<Response> {
     return badRequest(`${spec.label} does not accept images`);
   }
 
-  const messages: Message[] = body.messages.map((m) => ({
+  const textMessages: Message[] = body.messages.map((m) => ({
     role: m.role,
     content: toContent(m),
   }));
-  if (messages.some((m) => !m.content?.length)) {
+  if (textMessages.some((m) => !m.content?.length)) {
     return badRequest("each message needs text or images");
   }
 
@@ -131,6 +142,18 @@ export async function POST(req: Request): Promise<Response> {
   // Tools get the browser's timezone, since the server runs in UTC.
   const toolConfig = body.tools === true ? textChatTools.toolConfig : undefined;
   const useTools = toolConfig !== undefined;
+
+  // With tools, the server keeps each chat's full messages (tool records included) so later
+  // turns know which tools ran. Use them when they cover exactly the browser's history so
+  // far; otherwise (restart, expiry, error turn) fall back to the browser's text history.
+  const chatId =
+    useTools && typeof body.chatId === "string" && body.chatId.length <= 100 ? body.chatId : undefined;
+  const stored = chatId ? conversationStore.get(chatId) : undefined;
+  const clientCount = textMessages.length; // fixed before the tool loop grows `messages`
+  const messages: Message[] =
+    stored && stored.clientCount === clientCount - 1
+      ? [...stored.messages, textMessages[clientCount - 1]]
+      : [...textMessages]; // a copy: the loop appends tool rounds to `messages`
   const toolContext = { timeZone: isValidTimeZone(body.timeZone) ? body.timeZone : "UTC" };
   const inference = buildInference(
     spec,
@@ -189,6 +212,14 @@ export async function POST(req: Request): Promise<Response> {
           latencyMs += turn.latencyMs;
 
           if (!useTools || turn.stopReason !== "tool_use") {
+            if (chatId) {
+              const text = turn.content.filter((b) => "text" in b && b.text);
+              messages.push({ role: "assistant", content: text.length ? text : [{ text: "(no response)" }] });
+              conversationStore.set(chatId, {
+                messages: withoutReasoning(messages),
+                clientCount: clientCount + 1, // + this reply
+              });
+            }
             emit({ type: "done", stopReason: turn.stopReason });
             break;
           }

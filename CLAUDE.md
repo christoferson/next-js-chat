@@ -126,7 +126,11 @@ Maintain `aws/docs/_manifest.md` with one row per saved doc:
 - Keep audio buffering minimal to protect latency; document any buffer sizes.
 - WS: implement ping/pong keepalive (CloudFront/ALB long-connection safety).
 - Validate the requested text model against the allow-list from env.
-- Never persist audio or conversation content (v1 requirement).
+- **Audio:** never stored — no disk, database or logs. Buffer in memory only as long as
+  streaming needs it, then discard.
+- **Conversation history (v1):** ephemeral — may be kept in server memory (lost on
+  restart), never written to disk or a database yet. Durable storage (e.g. DynamoDB) is
+  a planned later step.
 
 ## 5. Error-Prevention Checklist (for infra/deploy stages; skip for small app changes)
 - [ ] For any new API, did I (with approval) fetch and save the official doc to `aws/docs/`?
