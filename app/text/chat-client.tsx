@@ -9,9 +9,20 @@ import SettingsDrawer, { settingsSummary } from "../components/settings-drawer";
 import { useChatStream } from "../components/use-chat-stream";
 import { useModelSettings } from "../components/use-model-settings";
 
-export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
+// Defaults are the Converse text chat; the Mantle page passes its own API + model list.
+export default function ChatClient({
+  systemPrompt,
+  apiPath = "/api/chat",
+  modelsPath = "/api/models",
+  tools = true,
+}: {
+  systemPrompt: string;
+  apiPath?: string;
+  modelsPath?: string;
+  tools?: boolean;
+}) {
   const { models, modelId, setModelId, spec, settings, updateSettings, loadError } =
-    useModelSettings();
+    useModelSettings({ modelsPath });
   const { messages, busy, error, send, reset } = useChatStream();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -33,7 +44,7 @@ export default function ChatClient({ systemPrompt }: { systemPrompt: string }) {
     const text = input.trim();
     if (!text || busy) return;
     setInput("");
-    void send(text, { modelId, modelLabel: spec?.label ?? modelId, settings, tools: true });
+    void send(text, { modelId, modelLabel: spec?.label ?? modelId, settings, tools, apiPath });
   }
 
   const modelLabel = spec?.label ?? "the assistant";

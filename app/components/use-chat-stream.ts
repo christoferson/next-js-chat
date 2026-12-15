@@ -60,6 +60,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
       settings: ChatSettings;
       images?: Img[];
       tools?: boolean; // let the model call the server's text-chat tools
+      apiPath?: string; // chat route; defaults to /api/chat (e.g. /api/mantle-chat)
     }
   ): Promise<boolean> {
     if (busy) return false;
@@ -73,7 +74,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
     const started = performance.now();
     const metrics: ReplyMetrics = { model: opts.modelLabel };
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch(opts.apiPath ?? "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

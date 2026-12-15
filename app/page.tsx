@@ -30,6 +30,14 @@ const MODES = [
     tags: ["Multi-image", "Drag, drop & paste", "Reply metrics"],
     Icon: ImageIcon,
   },
+  {
+    href: "/mantle",
+    title: "OpenAI-compatible chat",
+    description:
+      "The same chat over Bedrock Mantle's OpenAI Responses API, using the official OpenAI SDK.",
+    tags: ["Bedrock Mantle", "Responses API", "OpenAI SDK"],
+    Icon: ChatIcon,
+  },
 ];
 
 export default function Home() {

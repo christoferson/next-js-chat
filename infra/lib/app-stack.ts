@@ -136,6 +136,16 @@ export class AppStack extends cdk.Stack {
       })
     );
 
+    // Bedrock Mantle (OpenAI Responses API page, /api/mantle-chat) authorizes inference as
+    // bedrock-mantle:CreateInference (aws/docs/bedrock-runtime/mantle-responses-api.md).
+    // TODO: scope the resource once the Mantle resource ARN format is confirmed.
+    taskDefinition.taskRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        actions: ["bedrock-mantle:CreateInference"],
+        resources: ["*"],
+      })
+    );
+
     // Placeholder Cognito app-client wiring happens below (needs CloudFront domain);
     // container env that doesn't depend on the distribution goes here.
     this.containerName = "web";
