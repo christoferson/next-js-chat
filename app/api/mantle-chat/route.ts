@@ -1,3 +1,6 @@
+import type { ResponseInputItem } from "openai/resources/responses/responses";
+import { mantleConversationStore } from "@/lib/chat/conversation-store";
+import { isValidTimeZone, textChatTools } from "@/lib/chat/tools";
 import { defaultSystemPrompt } from "@/lib/config";
 import { getMantleClient } from "@/lib/mantle/client";
 import { mantleSpecFor } from "@/lib/mantle/models";
@@ -6,18 +9,32 @@ import type { ChatSettings } from "@/lib/models";
 export const dynamic = "force-dynamic";
 
 // Text chat over Bedrock Mantle's OpenAI Responses API. Same request body and SSE events
-// as /api/chat (delta / done / usage / error), so the shared chat UI works unchanged.
-// store: false — Bedrock retains nothing (default would keep 30 days); the browser sends
-// the full history each turn (aws/docs/bedrock-runtime/mantle-responses-api.md).
+// as /api/chat (delta / tool / done / usage / error), so the shared chat UI works unchanged.
+// store: false — Bedrock retains nothing (default would keep 30 days), so every call resends
+// the full input (aws/docs/bedrock-runtime/mantle-responses-api.md). Tools are the same
+// lib/chat/tools registry as /api/chat, offered as Responses function tools.
 
 interface MantleChatBody {
   messages: { role: "user" | "assistant"; content: string }[];
   modelId?: string;
   settings?: ChatSettings;
+  tools?: boolean;
+  timeZone?: string;
+  chatId?: string;
 }
+
+const MAX_TOOL_ROUNDS = 5;
 
 function sse(payload: unknown): Uint8Array {
   return new TextEncoder().encode(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+function parseArgs(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return {};
+  }
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -41,17 +58,42 @@ export async function POST(req: Request): Promise<Response> {
   const maxTokens = Math.min(spec.maxTokens.max, Math.max(spec.maxTokens.min, s.maxTokens ?? spec.maxTokens.default));
   const effort = s.effort && spec.effort?.levels.includes(s.effort) ? s.effort : undefined;
 
-  let events;
-  try {
-    events = await getMantleClient().responses.create({
+  const useTools = body.tools === true && textChatTools.size > 0;
+  const toolContext = { timeZone: isValidTimeZone(body.timeZone) ? body.timeZone : "UTC" };
+
+  // Same scheme as /api/chat: the server keeps each chat's items (tool calls included) and
+  // uses them when they cover exactly the browser's history so far.
+  const textItems: ResponseInputItem[] = body.messages.map((m) => ({ role: m.role, content: m.content }));
+  const chatId =
+    useTools && typeof body.chatId === "string" && body.chatId.length <= 100 ? body.chatId : undefined;
+  const stored = chatId ? mantleConversationStore.get(chatId) : undefined;
+  const clientCount = textItems.length;
+  const base =
+    stored && stored.clientCount === clientCount - 1
+      ? [...stored.messages, textItems[clientCount - 1]]
+      : textItems;
+  // `input` gets each round's raw output (reasoning included, needed within a turn);
+  // `history` is what gets stored: no reasoning or item ids, so model switches stay safe.
+  const input: ResponseInputItem[] = [...base];
+  const history: ResponseInputItem[] = [...base];
+
+  const create = () =>
+    getMantleClient().responses.create({
       model: spec.id,
       instructions: defaultSystemPrompt,
-      input: body.messages.map((m) => ({ role: m.role, content: m.content })),
+      input,
       max_output_tokens: Math.round(maxTokens),
       ...(effort ? { reasoning: { effort: effort as never } } : {}),
+      ...(useTools
+        ? { tools: textChatTools.functionTools, include: ["reasoning.encrypted_content" as const] }
+        : {}),
       store: false,
       stream: true,
     });
+
+  let events: Awaited<ReturnType<typeof create>>;
+  try {
+    events = await create();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[api/mantle-chat] request failed:", message);
@@ -60,36 +102,77 @@ export async function POST(req: Request): Promise<Response> {
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      const emit = (payload: unknown) => controller.enqueue(sse(payload));
       // Same CloudFront keepalive as /api/chat (aws/docs/cloudfront/request-limits.md).
       const keepalive = setInterval(
         () => controller.enqueue(new TextEncoder().encode(": keepalive\n\n")),
         15_000
       );
       const started = Date.now();
+      const usage = { inputTokens: 0, outputTokens: 0 };
+      let wroteText = false;
       try {
-        for await (const event of events) {
-          if (event.type === "response.output_text.delta") {
-            controller.enqueue(sse({ type: "delta", text: event.delta }));
-          } else if (event.type === "response.completed" || event.type === "response.incomplete") {
-            const r = event.response;
-            const stopReason =
-              r.incomplete_details?.reason === "max_output_tokens" ? "max_tokens" : "end_turn";
-            controller.enqueue(sse({ type: "done", stopReason }));
-            controller.enqueue(
-              sse({
-                type: "usage",
-                usage: { inputTokens: r.usage?.input_tokens, outputTokens: r.usage?.output_tokens },
-                latencyMs: Date.now() - started,
-              })
-            );
-          } else if (event.type === "response.failed" || event.type === "error") {
-            const message =
-              event.type === "error" ? event.message : (event.response.error?.message ?? "Mantle request failed");
-            controller.enqueue(sse({ type: "error", message }));
+        for (let round = 1; ; round++) {
+          let text = "";
+          let final;
+          for await (const event of events) {
+            if (event.type === "response.output_text.delta") {
+              if (!text && wroteText) emit({ type: "delta", text: "\n\n" });
+              text += event.delta;
+              wroteText = true;
+              emit({ type: "delta", text: event.delta });
+            } else if (event.type === "response.completed" || event.type === "response.incomplete") {
+              final = event.response;
+            } else if (event.type === "response.failed") {
+              throw new Error(event.response.error?.message ?? "Mantle request failed");
+            } else if (event.type === "error") {
+              throw new Error(event.message);
+            }
           }
+          if (!final) throw new Error("Mantle stream ended without a response");
+          usage.inputTokens += final.usage?.input_tokens ?? 0;
+          usage.outputTokens += final.usage?.output_tokens ?? 0;
+
+          const calls = final.output.filter((o) => o.type === "function_call");
+          if (text) history.push({ role: "assistant", content: text });
+          if (!useTools || calls.length === 0) {
+            if (chatId) {
+              if (!text) history.push({ role: "assistant", content: "(no response)" });
+              mantleConversationStore.set(chatId, { messages: history, clientCount: clientCount + 1 });
+            }
+            const stopReason =
+              final.incomplete_details?.reason === "max_output_tokens" ? "max_tokens" : "end_turn";
+            emit({ type: "done", stopReason });
+            break;
+          }
+          if (round >= MAX_TOOL_ROUNDS) {
+            emit({ type: "error", message: `Stopped after ${MAX_TOOL_ROUNDS} tool rounds.` });
+            break;
+          }
+
+          input.push(...(final.output as ResponseInputItem[]));
+          for (const call of calls) {
+            const args = parseArgs(call.arguments);
+            const out = await textChatTools.invoke(call.name, args, toolContext);
+            emit({ type: "tool", name: call.name, input: args, result: out.content, error: !!out.isError });
+            const result: ResponseInputItem = {
+              type: "function_call_output",
+              call_id: call.call_id,
+              output: JSON.stringify(out.content),
+            };
+            input.push(result);
+            history.push(
+              { type: "function_call", call_id: call.call_id, name: call.name, arguments: call.arguments },
+              result
+            );
+          }
+          events = await create();
         }
+        emit({ type: "usage", usage, latencyMs: Date.now() - started });
       } catch (err) {
-        controller.enqueue(sse({ type: "error", message: err instanceof Error ? err.message : String(err) }));
+        const message = err instanceof Error ? err.message : String(err);
+        console.error("[api/mantle-chat] stream relay error:", message);
+        emit({ type: "error", message });
       } finally {
         clearInterval(keepalive);
         controller.close();

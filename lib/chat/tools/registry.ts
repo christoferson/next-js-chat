@@ -1,4 +1,5 @@
 import type { ToolConfiguration } from "@aws-sdk/client-bedrock-runtime";
+import type { FunctionTool } from "openai/resources/responses/responses";
 import type { ConverseTool, ToolContext, ToolOutput } from "./types";
 
 // Holds the tools offered to the model: builds the Converse toolConfig from them and
@@ -28,6 +29,20 @@ export class ConverseToolRegistry {
   get toolConfig(): ToolConfiguration | undefined {
     if (this.tools.size === 0) return undefined;
     return { tools: [...this.tools.values()].map((t) => ({ toolSpec: t.spec })) };
+  }
+
+  // Same tools as OpenAI Responses API function tools (Bedrock Mantle chat).
+  get functionTools(): FunctionTool[] {
+    return [...this.tools.values()].map((t) => ({
+      type: "function",
+      name: t.name,
+      description: t.spec.description ?? null,
+      parameters: ((t.spec.inputSchema as { json?: unknown } | undefined)?.json ?? {
+        type: "object",
+        properties: {},
+      }) as Record<string, unknown>,
+      strict: false,
+    }));
   }
 
   async invoke(name: string, input: unknown, ctx: ToolContext): Promise<ToolOutput> {

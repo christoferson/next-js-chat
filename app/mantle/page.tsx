@@ -13,7 +13,6 @@ export default function MantlePage() {
         systemPrompt={defaultSystemPrompt}
         apiPath="/api/mantle-chat"
         modelsPath="/api/mantle-models"
-        tools={false}
       />
     </div>
   );
