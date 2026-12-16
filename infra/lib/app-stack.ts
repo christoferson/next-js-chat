@@ -145,6 +145,15 @@ export class AppStack extends cdk.Stack {
         resources: ["*"],
       })
     );
+    // Built-in Web Search tool on the Mantle page, with external_web_access: false, so no
+    // bedrock-websearch:ExternalWebAccess (aws/docs/bedrock-runtime/web-search.md).
+    // TODO: scope the resource (ARN format in security-web-search.html, not cached).
+    taskDefinition.taskRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        actions: ["bedrock-websearch:InvokeSearch", "bedrock-websearch:InvokeFetch"],
+        resources: ["*"],
+      })
+    );
 
     // Placeholder Cognito app-client wiring happens below (needs CloudFront domain);
     // container env that doesn't depend on the distribution goes here.

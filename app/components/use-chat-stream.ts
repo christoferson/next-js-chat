@@ -23,11 +23,18 @@ export interface ToolCallView {
   error: boolean;
 }
 
+// A web page the model cited (Mantle web search).
+export interface SourceView {
+  title: string;
+  url: string;
+}
+
 export interface ChatMessage<Img extends ImagePayload = ImagePayload> {
   role: "user" | "assistant";
   content: string;
   images?: Img[]; // user turns only
   toolCalls?: ToolCallView[]; // assistant turns only
+  sources?: SourceView[]; // assistant turns only, unique by url
   metrics?: ReplyMetrics; // assistant turns only, once the reply finishes
 }
 
@@ -60,6 +67,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
       settings: ChatSettings;
       images?: Img[];
       tools?: boolean; // let the model call the server's text-chat tools
+      webSearch?: boolean; // Mantle only: Bedrock's built-in web search
       apiPath?: string; // chat route; defaults to /api/chat (e.g. /api/mantle-chat)
     }
   ): Promise<boolean> {
@@ -87,6 +95,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
           modelId: opts.modelId,
           settings: opts.settings,
           tools: opts.tools === true,
+          webSearch: opts.webSearch === true,
           chatId: chatId.current,
           // Tools default to the user's timezone (the server runs in UTC).
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -121,6 +130,13 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
               error: !!evt.error,
             };
             updateLast((m) => ({ ...m, toolCalls: [...(m.toolCalls ?? []), call] }));
+          } else if (evt.type === "citation") {
+            const source: SourceView = { title: evt.title || evt.url, url: evt.url };
+            updateLast((m) =>
+              m.sources?.some((s) => s.url === source.url)
+                ? m
+                : { ...m, sources: [...(m.sources ?? []), source] }
+            );
           } else if (evt.type === "usage") {
             metrics.inputTokens = evt.usage?.inputTokens;
             metrics.outputTokens = evt.usage?.outputTokens;

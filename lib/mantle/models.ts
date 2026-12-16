@@ -8,6 +8,7 @@ function gpt(id: string, label: string): ModelSpec {
     label,
     provider: "OpenAI",
     vision: false,
+    webSearch: true, // GPT-5.4 and later (aws/docs/bedrock-runtime/web-search.md)
     maxTokens: { min: 256, max: 32000, default: 4096, step: 256 },
     effort: {
       style: "openai",

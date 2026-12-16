@@ -161,6 +161,36 @@ export default function SettingsDrawer({
               </div>
             )}
 
+            {spec.webSearch && (
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor="web-search" className="text-sm font-medium text-ink">
+                    Web search
+                  </label>
+                  <button
+                    id="web-search"
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.webSearch !== false}
+                    onClick={() => set({ webSearch: settings.webSearch === false })}
+                    className={`relative h-6 w-11 flex-none rounded-full transition-colors ${
+                      settings.webSearch !== false ? "bg-accent-solid" : "bg-line-strong"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                        settings.webSearch !== false ? "translate-x-5" : ""
+                      }`}
+                    />
+                  </button>
+                </div>
+                <p className="mt-1.5 text-xs text-muted">
+                  Lets the model search the web and cite sources. Results come from the Amazon
+                  Bedrock web index only.
+                </p>
+              </div>
+            )}
+
             {noSampling ? (
               <p className="rounded-lg border border-line bg-bg-alt px-3 py-2 text-xs text-muted">
                 At high reasoning, {spec.label} manages max tokens, temperature and top P itself.
@@ -231,5 +261,6 @@ export function settingsSummary(spec: ModelSpec, s: ChatSettings): string {
     if (spec.temperature) parts.push(`Temp ${s.temperature ?? spec.temperature.default}`);
     if (spec.topP) parts.push(`Top P ${s.topP ?? spec.topP.default}`);
   }
+  if (spec.webSearch) parts.push(`Web search ${s.webSearch === false ? "off" : "on"}`);
   return parts.join(" · ");
 }

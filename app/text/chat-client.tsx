@@ -44,7 +44,14 @@ export default function ChatClient({
     const text = input.trim();
     if (!text || busy) return;
     setInput("");
-    void send(text, { modelId, modelLabel: spec?.label ?? modelId, settings, tools, apiPath });
+    void send(text, {
+      modelId,
+      modelLabel: spec?.label ?? modelId,
+      settings,
+      tools,
+      apiPath,
+      webSearch: !!spec?.webSearch && settings.webSearch !== false,
+    });
   }
 
   const modelLabel = spec?.label ?? "the assistant";
@@ -108,6 +115,7 @@ export default function ChatClient({
                     content={m.content}
                     streaming={busy && i === messages.length - 1}
                     toolCalls={m.toolCalls}
+                    sources={m.sources}
                   />
                 )
               )}

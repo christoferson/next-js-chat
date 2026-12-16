@@ -1,7 +1,7 @@
 import CopyButton from "./copy-button";
-import { SparkIcon, WrenchIcon } from "./icons";
+import { GlobeIcon, SparkIcon, WrenchIcon } from "./icons";
 import MarkdownMessage from "./markdown";
-import type { ReplyMetrics, ToolCallView } from "./use-chat-stream";
+import type { ReplyMetrics, SourceView, ToolCallView } from "./use-chat-stream";
 
 // One collapsible chip per tool the model called; expands to the raw input/result JSON.
 function ToolCalls({ calls }: { calls: ToolCallView[] }) {
@@ -36,6 +36,34 @@ function ToolCalls({ calls }: { calls: ToolCallView[] }) {
   );
 }
 
+// Web search citations; AWS requires showing them with the answer.
+function Sources({ sources }: { sources: SourceView[] }) {
+  return (
+    <div className="mt-3 border-t border-line pt-2.5 text-xs">
+      <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-muted">
+        <GlobeIcon className="text-[12px] text-accent" />
+        Sources
+      </p>
+      <ol className="space-y-1">
+        {sources.map((s, i) => (
+          <li key={s.url} className="flex min-w-0 gap-1.5">
+            <span className="text-muted tabular-nums">{i + 1}.</span>
+            <a
+              href={s.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="truncate text-accent hover:underline"
+              title={s.url}
+            >
+              {s.title}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function formatMetrics(m: ReplyMetrics): string {
   const parts = [m.model];
   if (m.inputTokens !== undefined) parts.push(`${m.inputTokens.toLocaleString()} in`);
@@ -50,12 +78,14 @@ export default function AssistantMessage({
   streaming,
   metrics,
   toolCalls,
+  sources,
   showMetrics = false,
 }: {
   content: string;
   streaming: boolean;
   metrics?: ReplyMetrics;
   toolCalls?: ToolCallView[];
+  sources?: SourceView[];
   showMetrics?: boolean;
 }) {
   return (
@@ -68,6 +98,7 @@ export default function AssistantMessage({
         {content ? (
           <>
             <MarkdownMessage>{content}</MarkdownMessage>
+            {sources && sources.length > 0 && <Sources sources={sources} />}
             {!streaming && (
               <div className="mt-1.5 -ml-1.5 flex items-center gap-2">
                 <CopyButton text={content} />

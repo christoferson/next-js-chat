@@ -13,12 +13,15 @@ export const dynamic = "force-dynamic";
 // store: false — Bedrock retains nothing (default would keep 30 days), so every call resends
 // the full input (aws/docs/bedrock-runtime/mantle-responses-api.md). Tools are the same
 // lib/chat/tools registry as /api/chat, offered as Responses function tools.
+// webSearch adds Bedrock's built-in web_search tool; citations stream as `citation` events
+// and must be shown to users (aws/docs/bedrock-runtime/web-search.md).
 
 interface MantleChatBody {
   messages: { role: "user" | "assistant"; content: string }[];
   modelId?: string;
   settings?: ChatSettings;
   tools?: boolean;
+  webSearch?: boolean;
   timeZone?: string;
   chatId?: string;
 }
@@ -59,6 +62,11 @@ export async function POST(req: Request): Promise<Response> {
   const effort = s.effort && spec.effort?.levels.includes(s.effort) ? s.effort : undefined;
 
   const useTools = body.tools === true && textChatTools.size > 0;
+  // external_web_access: false keeps Search/Fetch inside the AWS boundary (no live fetches).
+  const tools = [
+    ...(useTools ? textChatTools.functionTools : []),
+    ...(body.webSearch === true && spec.webSearch ? [{ type: "web_search" as const, external_web_access: false }] : []),
+  ];
   const toolContext = { timeZone: isValidTimeZone(body.timeZone) ? body.timeZone : "UTC" };
 
   // Same scheme as /api/chat: the server keeps each chat's items (tool calls included) and
@@ -84,9 +92,7 @@ export async function POST(req: Request): Promise<Response> {
       input,
       max_output_tokens: Math.round(maxTokens),
       ...(effort ? { reasoning: { effort: effort as never } } : {}),
-      ...(useTools
-        ? { tools: textChatTools.functionTools, include: ["reasoning.encrypted_content" as const] }
-        : {}),
+      ...(tools.length ? { tools, include: ["reasoning.encrypted_content" as const] } : {}),
       store: false,
       stream: true,
     });
@@ -121,6 +127,11 @@ export async function POST(req: Request): Promise<Response> {
               text += event.delta;
               wroteText = true;
               emit({ type: "delta", text: event.delta });
+            } else if (
+              event.type === "response.output_text.annotation.added" &&
+              event.annotation?.type === "url_citation"
+            ) {
+              emit({ type: "citation", title: event.annotation.title, url: event.annotation.url });
             } else if (event.type === "response.completed" || event.type === "response.incomplete") {
               final = event.response;
             } else if (event.type === "response.failed") {

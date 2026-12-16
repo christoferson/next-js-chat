@@ -37,6 +37,7 @@ export interface ModelSpec {
   temperature?: RangeParam; // omitted = model rejects sampling parameters
   topP?: RangeParam;
   effort?: EffortParam;
+  webSearch?: boolean; // built-in Bedrock web search (Mantle Responses API only)
 }
 
 // The user's choices for one model. Unset fields fall back to the model's defaults.
@@ -45,6 +46,7 @@ export interface ChatSettings {
   temperature?: number;
   topP?: number;
   effort?: string;
+  webSearch?: boolean; // unset = on, for models that support it
 }
 
 // Claude 5.x: adaptive thinking is always on and counts toward maxTokens, hence the
