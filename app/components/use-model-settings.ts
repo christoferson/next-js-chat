@@ -18,12 +18,13 @@ function loadSettings(): Record<string, ChatSettings> {
   }
 }
 
-// visionOnly: list only models that accept images (image page); the default model falls
-// back to the first such model when the configured default is text-only.
+// visionOnly / documentsOnly: list only models that accept images / documents; the default
+// model falls back to the first such model when the configured default doesn't.
 export function useModelSettings({
   visionOnly = false,
+  documentsOnly = false,
   modelsPath = "/api/models",
-}: { visionOnly?: boolean; modelsPath?: string } = {}) {
+}: { visionOnly?: boolean; documentsOnly?: boolean; modelsPath?: string } = {}) {
   const [models, setModels] = useState<ModelSpec[]>([]);
   const [modelId, setModelId] = useState("");
   const [settingsByModel, setSettingsByModel] = useState<Record<string, ChatSettings>>({});
@@ -33,13 +34,15 @@ export function useModelSettings({
     fetch(modelsPath)
       .then((r) => r.json())
       .then((data: { default: string; models: ModelSpec[] }) => {
-        const list = visionOnly ? data.models.filter((m) => m.vision) : data.models;
+        const list = data.models.filter(
+          (m) => (!visionOnly || m.vision) && (!documentsOnly || m.documents)
+        );
         setModels(list);
         setModelId(list.some((m) => m.id === data.default) ? data.default : (list[0]?.id ?? ""));
       })
       .catch(() => setLoadError("Failed to load model list"));
     setSettingsByModel(loadSettings());
-  }, [visionOnly, modelsPath]);
+  }, [visionOnly, documentsOnly, modelsPath]);
 
   function updateSettings(next: ChatSettings) {
     setSettingsByModel((cur) => {

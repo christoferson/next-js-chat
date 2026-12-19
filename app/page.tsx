@@ -1,6 +1,6 @@
 import Link from "next/link";
 import AppHeader from "./components/app-header";
-import { ArrowRightIcon, ChatIcon, ImageIcon, MicIcon } from "./components/icons";
+import { ArrowRightIcon, ChatIcon, DocumentIcon, ImageIcon, MicIcon } from "./components/icons";
 import { textModelsAllowed } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +29,14 @@ const MODES = [
       "Show the model up to five images and ask about them — read text, explain charts, compare scenes.",
     tags: ["Multi-image", "Drag, drop & paste", "Reply metrics"],
     Icon: ImageIcon,
+  },
+  {
+    href: "/documents",
+    title: "Document chat",
+    description:
+      "Attach up to five documents — PDF, Word, Excel, CSV, HTML or text — and ask questions about them.",
+    tags: ["PDF & Office", "Drag & drop", "Reply metrics"],
+    Icon: DocumentIcon,
   },
   {
     href: "/mantle",

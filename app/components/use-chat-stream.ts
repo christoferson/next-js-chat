@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { DocumentPayload } from "@/lib/documents";
 import type { ImagePayload } from "@/lib/images";
 import type { ChatSettings } from "@/lib/models";
 
@@ -33,6 +34,7 @@ export interface ChatMessage<Img extends ImagePayload = ImagePayload> {
   role: "user" | "assistant";
   content: string;
   images?: Img[]; // user turns only
+  documents?: (DocumentPayload & { id?: string })[]; // user turns only
   toolCalls?: ToolCallView[]; // assistant turns only
   sources?: SourceView[]; // assistant turns only, unique by url
   metrics?: ReplyMetrics; // assistant turns only, once the reply finishes
@@ -66,6 +68,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
       modelLabel: string;
       settings: ChatSettings;
       images?: Img[];
+      documents?: (DocumentPayload & { id?: string })[];
       tools?: boolean; // let the model call the server's text-chat tools
       webSearch?: boolean; // Mantle only: Bedrock's built-in web search
       apiPath?: string; // chat route; defaults to /api/chat (e.g. /api/mantle-chat)
@@ -75,6 +78,7 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
     setError(null);
     const userMessage: ChatMessage<Img> = { role: "user", content: text };
     if (opts.images?.length) userMessage.images = opts.images;
+    if (opts.documents?.length) userMessage.documents = opts.documents;
     const history = [...messages, userMessage];
     setMessages([...history, { role: "assistant", content: "" }]);
     setBusy(true);
@@ -91,6 +95,9 @@ export function useChatStream<Img extends ImagePayload = ImagePayload>() {
             role: m.role,
             content: m.content,
             ...(m.images ? { images: m.images.map(({ format, data }) => ({ format, data })) } : {}),
+            ...(m.documents
+              ? { documents: m.documents.map(({ format, name, data }) => ({ format, name, data })) }
+              : {}),
           })),
           modelId: opts.modelId,
           settings: opts.settings,

@@ -33,6 +33,9 @@ export interface ModelSpec {
   // Accepts Converse image blocks (aws/docs/bedrock-runtime/image-input.md); gates the
   // image page's model list and /api/chat image requests.
   vision: boolean;
+  // Accepts Converse document blocks (aws/docs/bedrock-runtime/document-input.md); gates the
+  // documents page's model list and /api/chat document requests.
+  documents?: boolean;
   maxTokens: RangeParam;
   temperature?: RangeParam; // omitted = model rejects sampling parameters
   topP?: RangeParam;
@@ -63,6 +66,7 @@ function claude(id: string, label: string, defaultEffort: string): ModelSpec {
     label,
     provider: "Anthropic",
     vision: true,
+    documents: true,
     maxTokens: CLAUDE_TOKENS,
     effort: { style: "claude", levels: CLAUDE_LEVELS, defaultLabel: defaultEffort },
   };
@@ -99,6 +103,7 @@ export const TEXT_MODELS: ModelSpec[] = [
     label: "Amazon Nova 2 Lite",
     provider: "Amazon",
     vision: true,
+    documents: true,
     maxTokens: STANDARD_TOKENS,
     temperature: { min: 0, max: 1, default: 0.7, step: 0.1 },
     topP: { min: 0, max: 1, default: 0.9, step: 0.05 },

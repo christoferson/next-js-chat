@@ -16,6 +16,13 @@ import {
   MAX_IMAGES_PER_SESSION,
   type ImagePayload,
 } from "@/lib/images";
+import {
+  isDocumentFormat,
+  isValidDocumentName,
+  MAX_DOCUMENT_BYTES,
+  MAX_DOCUMENTS_PER_SESSION,
+  type DocumentPayload,
+} from "@/lib/documents";
 import { buildInference } from "@/lib/inference";
 import { specFor, type ChatSettings } from "@/lib/models";
 import { isValidTimeZone, textChatTools } from "@/lib/chat/tools";
@@ -33,6 +40,7 @@ interface ChatRequestMessage {
   role: "user" | "assistant";
   content: string;
   images?: ImagePayload[];
+  documents?: DocumentPayload[];
 }
 
 // Returns an error message, or null if every image is acceptable.
@@ -62,14 +70,49 @@ function validateImages(messages: ChatRequestMessage[]): string | null {
     : null;
 }
 
+// Returns an error message, or null if every document is acceptable
+// (aws/docs/bedrock-runtime/document-input.md).
+function validateDocuments(messages: ChatRequestMessage[]): string | null {
+  const names = new Set<string>();
+  for (const m of messages) {
+    if (m.documents === undefined) continue;
+    if (m.role !== "user" || !Array.isArray(m.documents)) {
+      return "documents are only allowed as an array on user messages";
+    }
+    if (m.documents.length && !m.content.trim()) {
+      return "a message with documents needs a question or instruction";
+    }
+    for (const doc of m.documents) {
+      if (!doc || !isDocumentFormat(doc.format) || typeof doc.data !== "string") {
+        return "each document needs a supported format and base64 data";
+      }
+      if (!isValidDocumentName(doc.name)) {
+        return "document names may only use letters, digits, single spaces, hyphens, () and []";
+      }
+      if (names.has(doc.name)) return `duplicate document name: ${doc.name}`;
+      names.add(doc.name);
+      if (base64Bytes(doc.data) > MAX_DOCUMENT_BYTES) {
+        return `each document must be at most ${MAX_DOCUMENT_BYTES} bytes`;
+      }
+    }
+  }
+  return names.size > MAX_DOCUMENTS_PER_SESSION
+    ? `at most ${MAX_DOCUMENTS_PER_SESSION} documents per conversation`
+    : null;
+}
+
 function toContent(m: ChatRequestMessage): ContentBlock[] {
   const images: ContentBlock[] = (m.images ?? []).map((img) => {
     const bytes = Buffer.from(img.data, "base64");
     // Send the format the bytes actually are; models reject a mismatched declaration.
     return { image: { format: detectImageFormat(bytes) ?? img.format, source: { bytes } } };
   });
+  const documents: ContentBlock[] = (m.documents ?? []).map((doc) => ({
+    document: { format: doc.format, name: doc.name, source: { bytes: Buffer.from(doc.data, "base64") } },
+  }));
   // Converse rejects empty text blocks; an image-only turn sends just the images.
-  return m.content.trim() ? [...images, { text: m.content }] : images;
+  const attachments = [...images, ...documents];
+  return m.content.trim() ? [...attachments, { text: m.content }] : attachments;
 }
 
 interface ChatRequestBody {
@@ -118,7 +161,7 @@ export async function POST(req: Request): Promise<Response> {
     }
   }
 
-  const imageError = validateImages(body.messages);
+  const imageError = validateImages(body.messages) ?? validateDocuments(body.messages);
   if (imageError) return badRequest(imageError);
 
   const modelId = body.modelId ?? textModelDefault;
@@ -128,6 +171,9 @@ export async function POST(req: Request): Promise<Response> {
   const spec = specFor(modelId);
   if (!spec.vision && body.messages.some((m) => m.images?.length)) {
     return badRequest(`${spec.label} does not accept images`);
+  }
+  if (!spec.documents && body.messages.some((m) => m.documents?.length)) {
+    return badRequest(`${spec.label} does not accept documents`);
   }
 
   const textMessages: Message[] = body.messages.map((m) => ({
